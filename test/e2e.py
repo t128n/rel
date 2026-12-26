@@ -1,0 +1,209 @@
+"""Drives the built program against a local git remote and stand-ins for gh and npm.
+
+Usage: python3 test/e2e.py ./rel      (needs git, jq and node)
+"""
+import json, os, shutil, subprocess, sys, tempfile
+
+REL = os.path.abspath(sys.argv[1])
+BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
+passed = 0
+CONFIG = "publish: [github, npm]\npr: github-pr\n"
+BUILD = "build: mkdir -p dist && echo $REL_VERSION > dist/$REL_PACKAGE.txt\nartifacts: dist/*\n"
+
+
+class Repo:
+    """Two packages, api and web, that share one config."""
+
+    def __init__(s, config=CONFIG, extra=BUILD, version="1.0.0"):
+        s.t = tempfile.mkdtemp()
+        s.remote, s.w, s.tmp = s.t + "/remote.git", s.t + "/work", s.t + "/tmp"
+        os.mkdir(s.tmp)
+        s.env = {**os.environ, "PATH": BIN + ":" + os.environ["PATH"], "FAKE_DB": s.t + "/db.json", "TMPDIR": s.tmp,
+                 "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", s.remote], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", s.w], check=True)
+        s.git("remote", "add", "origin", s.remote)
+        s.write(".gitignore", "dist\n")
+        if config: s.write(".rel/config.yml", config)
+        for p in ("api", "web"):
+            s.write(f"{p}/.rel.yml", f"version: {version}\nversion-files: package.json\n{extra}")
+            s.write(f"{p}/package.json", json.dumps({"name": f"@me/{p}", "version": version}, indent=2) + "\n")
+        s.push()
+
+    def write(s, path, text):
+        full = f"{s.w}/{path}"
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        open(full, "w").write(text)
+
+    def read(s, path): return open(f"{s.w}/{path}").read()
+    def git(s, *a): return subprocess.run(["git", "-C", s.w, *a], check=True, capture_output=True, text=True, env=s.env).stdout.strip()
+
+    def push(s):
+        s.git("add", "-A"); s.git("commit", "-qm", "work"); s.git("push", "-qu", "origin", "main")
+
+    def rel(s, *a, ok=True, fail="", cwd="", env={}):
+        r = subprocess.run([REL, *a], cwd=f"{s.w}/{cwd}", env={k: v for k, v in {**s.env, "FAIL": fail, **env}.items() if v is not None}, capture_output=True, text=True)
+        assert (r.returncode == 0) == ok, (a, r.returncode, r.stdout, r.stderr)
+        assert os.listdir(s.tmp) == [] and len(s.git("worktree", "list").splitlines()) == 1, "left a checkout behind"
+        return r.stdout + r.stderr
+
+    def outside(s): return json.load(open(s.env["FAKE_DB"])) if os.path.exists(s.env["FAKE_DB"]) else {"releases": [], "pulls": [], "npm": []}
+    def releases(s): return {r["tag_name"]: r for r in s.outside()["releases"]}
+
+    def refs(s):
+        out = subprocess.run(["git", "-C", s.remote, "for-each-ref", "--format=%(refname:short) %(objectname)"], capture_output=True, text=True).stdout
+        return dict(l.split() for l in out.splitlines())
+
+    def state(s): return s.refs(), s.git("rev-parse", "HEAD"), s.git("status", "--porcelain"), s.outside()
+
+    def merge_pr(s):
+        s.git("fetch", "-q"); s.git("merge", "-q", "--squash", "origin/rel/release"); s.git("commit", "-qm", "Release (#1)"); s.git("push", "-q")
+        d = s.outside()
+        for p in d["pulls"]: p["open"] = False
+        json.dump(d, open(s.env["FAKE_DB"], "w"))
+
+
+def case(f):
+    global passed
+    f(); passed += 1
+    print("ok  ", f.__name__.replace("_", " "))
+
+
+@case
+def everything_pending_is_released_in_one_step():
+    r = Repo()
+    r.rel("add", "-f", "Add retries", cwd="api"); r.rel("add", "-p", "api", "-p", "web", "Fix login")
+    shown = r.rel()
+    assert "api  1.0.0 -> 1.1.0" in shown and "web  1.0.0 -> 1.0.1" in shown, shown
+    r.push(); r.rel("release", "--yes")
+    refs = r.refs()
+    assert refs["main"] == refs["api@1.1.0"] == refs["web@1.0.1"] == r.git("rev-parse", "HEAD")
+    assert set(r.releases()) == {"api@1.1.0", "web@1.0.1"} and r.outside()["npm"] == ["@me/api@1.1.0", "@me/web@1.0.1"]
+    api = r.releases()["api@1.1.0"]
+    assert api["name"] == "api 1.1.0" and api["assets"] == {"api.txt": "1.1.0\n"} and "- Add retries" in api["body"] and "- Fix login" in api["body"]
+    assert "- Add retries" in r.read("api/CHANGELOG.md") and '"version": "1.1.0"' in r.read("api/package.json")
+    assert os.listdir(r.w + "/.rel") == ["config.yml"] and r.git("status", "--porcelain") == ""
+    assert "nothing to release" in r.rel("release", "--yes", ok=False)
+
+
+@case
+def the_pull_request_workflow_ends_in_the_same_release():
+    r = Repo()
+    r.rel("add", "-p", "api", "Fix login"); r.push()
+    r.rel("ci")
+    pr = r.outside()["pulls"][0]
+    assert pr["title"] == "Release api 1.0.1" and pr["head"] == "rel/release" and pr["base"] == "main" and "- Fix login" in pr["body"]
+    assert not r.releases() and "api@1.0.1" not in r.refs(), "released before the merge"
+    r.rel("add", "-p", "web", "-b", "New layout"); r.push(); r.rel("ci")
+    assert len(r.outside()["pulls"]) == 1 and r.outside()["pulls"][0]["title"] == "Release api 1.0.1, web 2.0.0"
+    r.merge_pr(); r.rel("ci")
+    refs = r.refs()
+    assert refs["api@1.0.1"] == refs["web@2.0.0"] == refs["main"] and set(r.releases()) == {"api@1.0.1", "web@2.0.0"}
+    assert len(r.outside()["pulls"]) == 1
+    before = r.state(); r.write("x", "x"); r.push(); r.rel("ci"); assert r.outside() == before[3]
+
+
+@case
+def one_package_can_go_alone_and_a_shared_note_waits_for_the_other():
+    r = Repo()
+    r.rel("add", "-p", "api", "-p", "web", "Fix login"); r.push(); r.rel("release", "api", "--yes")
+    assert set(r.releases()) == {"api@1.0.1"} and "web  1.0.0 -> 1.0.1" in r.rel()
+    r.rel("release", "--yes"); assert set(r.releases()) == {"api@1.0.1", "web@1.0.1"}
+
+
+@case
+def a_failed_build_changes_nothing():
+    for extra in (BUILD.replace("mkdir", "false && mkdir"), "artifacts: dist/none.zip\n"):
+        r = Repo(extra=extra)
+        r.rel("add", "-p", "api", "Fix login"); r.push(); before = r.state()
+        r.rel("release", "--yes", ok=False); assert r.state() == before
+
+
+@case
+def someone_else_pushing_during_the_build_stops_the_release():
+    r = Repo(extra="build: 't=$(git --git-dir=$REMOTE commit-tree main^{tree} -p main -m other) && git --git-dir=$REMOTE update-ref refs/heads/main $t'\n")
+    r.rel("add", "-p", "api", "Fix login"); r.push()
+    assert "nothing was tagged" in r.rel("release", "--yes", ok=False, env={"REMOTE": r.remote})
+    assert set(r.refs()) == {"main"} and not r.releases()
+
+
+@case
+def a_failed_recipe_is_finished_by_naming_the_release():
+    r = Repo()
+    r.rel("add", "-p", "api", "-p", "web", "Fix login"); r.push()
+    said = r.rel("release", "--yes", ok=False, fail="npm")
+    assert "rel release api@1.0.1 web@1.0.1" in said, said
+    tagged = r.refs()["api@1.0.1"]
+    r.git("pull", "-q"); r.write("later", "x"); r.push()
+    r.rel("release", "api@1.0.1", "web@1.0.1", "--yes")
+    assert r.refs()["api@1.0.1"] == tagged and r.outside()["npm"] == ["@me/api@1.0.1", "@me/web@1.0.1"] and len(r.outside()["releases"]) == 2
+
+
+@case
+def a_broken_recipe_can_be_fixed_after_the_tag():
+    r = Repo(config="publish: deploy\n"); r.write(".rel/recipes/deploy.sh", "exit 1\n"); r.rel("add", "-p", "api", "Fix login"); r.push()
+    r.rel("release", "--yes", ok=False); r.git("pull", "-q")
+    r.write(".rel/recipes/deploy.sh", 'set -eu\necho "$REL_PACKAGE $REL_VERSION $REL_TAG $(cat "$REL_ARTIFACTS/api.txt") $(basename "$PWD")" > "$OUT"\ngrep -q login "$REL_NOTES"\n')
+    r.rel("release", "api@1.0.1", "--yes", env={"OUT": r.t + "/out"})
+    assert open(r.t + "/out").read() == "api 1.0.1 api@1.0.1 1.0.1 api\n"
+
+
+@case
+def running_the_ci_job_again_finishes_a_failed_recipe():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("ci"); r.merge_pr()
+    r.rel("ci", ok=False, fail="npm"); assert r.outside()["npm"] == [] and "api@1.0.1" in r.refs()
+    r.rel("ci"); assert r.outside()["npm"] == ["@me/api@1.0.1"] and len(r.outside()["releases"]) == 1
+
+
+@case
+def a_build_that_breaks_after_the_merge_is_retried_on_the_next_push():
+    r = Repo(extra="build: test ! -e ../broken\n"); r.write("broken", ""); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("ci"); r.merge_pr()
+    r.rel("ci", ok=False); assert "api@1.0.1" not in r.refs() and not r.releases()
+    os.remove(r.w + "/broken"); r.push(); r.rel("ci"); assert r.refs()["api@1.0.1"] == r.refs()["main"] and "api@1.0.1" in r.releases()
+
+
+@case
+def ci_leaves_a_local_release_to_the_machine_that_started_it():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("release", "--yes", ok=False, fail="npm"); r.git("pull", "-q")
+    r.rel("ci"); assert r.outside()["npm"] == []
+
+
+@case
+def a_version_typed_by_hand_is_never_released():
+    r = Repo(); r.write("api/CHANGELOG.md", "# api\n\n## 1.0.0\n\nFirst\n"); r.push(); before = r.state(); r.rel("ci"); assert r.state() == before
+
+
+@case
+def unfinished_work_is_neither_released_nor_touched():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.write("web/package.json", "half done"); r.write("api/new.txt", "x")
+    r.rel("release", "--yes"); assert r.read("web/package.json") == "half done" and r.read("api/new.txt") == "x" and "api/new.txt" not in r.git("ls-tree", "-r", "--name-only", "main")
+
+
+@case
+def the_first_note_makes_the_package():
+    r = Repo(config=None); shutil.rmtree(r.w + "/api"); shutil.rmtree(r.w + "/web"); r.push(); r.git("tag", "v0.4.1")
+    r.rel("add", "-f", "Start"); assert r.read(".rel.yml") == "name: work\nversion: 0.4.1\n" and "0.4.1 -> 0.5.0" in r.rel()
+    r.push(); assert "only makes the tag" in r.rel("release", "--dry-run"); r.rel("release", "--yes"); assert "v0.5.0" in r.refs()
+
+
+@case
+def ci_works_without_a_git_identity():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push()
+    none = dict.fromkeys(("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"))
+    r.git("config", "user.useConfigOnly", "true"); r.rel("ci", env=none); assert len(r.outside()["pulls"]) == 1
+
+
+@case
+def unclear_input_is_refused_and_changes_nothing():
+    r = Repo(); before = r.state()
+    for args, why in ((["add", "Fix", "login"], "quotes"), (["add"], "say what changed"), (["add", "x"], "-p"), (["add", "-p", "nope", "x"], "nope"), (["-f"], "rel add"),
+                      (["release", "nope"], "nope"), (["release", "api@9.9.9"], "no tag"), (["what"], "unknown command"), (["ci", "x"], "no arguments")):
+        assert why in r.rel(*args, ok=False), args
+    assert r.state() == before
+    r.rel("add", "-p", "api", "Fix login"); assert "commit and push" in r.rel("release", "--yes", ok=False)
+    r.git("commit", "-qm", "x"); assert "push or pull" in r.rel("release", "--yes", ok=False); r.git("push", "-q"); before = r.state()
+    assert "--yes" in r.rel("release", ok=False); assert "publish   npm" in r.rel("release", "--dry-run"); assert r.state() == before
+    r.write(".rel/config.yml", "publish: nope\npr: github-pr\n"); r.push(); before = r.state(); assert "no recipe called `nope`" in r.rel("release", "--yes", ok=False); assert r.state() == before
+
+
+print(passed, "passed")

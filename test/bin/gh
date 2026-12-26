@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Stand-in for the GitHub CLI: enough of releases and pull requests for the built-in recipes."""
+import json, os, subprocess, sys
+db = os.environ["FAKE_DB"]; fail = os.environ.get("FAIL", "")
+state = json.load(open(db)) if os.path.exists(db) else {"releases": [], "pulls": [], "npm": []}
+a = sys.argv[1:]
+def save(): json.dump(state, open(db, "w"))
+def die(m): print("gh: " + m, file=sys.stderr); sys.exit(1)
+def fields():
+    out = {}
+    for i, w in enumerate(a):
+        if w in ("-f", "-F"):
+            k, v = a[i + 1].split("=", 1); out[k] = open(v[1:]).read() if w == "-F" and v.startswith("@") else v
+    return out
+def answer(x):
+    r = subprocess.run(["jq", "-r", a[a.index("--jq") + 1]], input=json.dumps(x), text=True, capture_output=True)
+    if r.returncode: die(r.stderr)
+    sys.stdout.write(r.stdout)
+if a[:2] == ["release", "create"]:
+    if fail == "github": die("HTTP 502")
+    tag, rest, files, opt = a[2], a[3:], [], {}
+    while rest:
+        w = rest.pop(0)
+        if w in ("--title", "--notes-file"): opt[w] = rest.pop(0)
+        elif w.startswith("--"): die("unknown flag " + w)
+        else: files.append(w)
+    tags = subprocess.run(["git", "ls-remote", "origin", "refs/tags/" + tag], capture_output=True, text=True).stdout
+    if not tags: die("the tag must exist first")
+    state["releases"].append(dict(id=len(state["releases"]) + 1, tag_name=tag, draft=False, name=opt["--title"], body=open(opt["--notes-file"]).read(),
+                                  assets={os.path.basename(f): open(f).read() for f in files})); save()
+elif a[0] == "api":
+    path = next(x for x in a if x.startswith("repos/")); method = a[a.index("--method") + 1] if "--method" in a else "GET"
+    if path == "repos/{owner}/{repo}": answer({"owner": {"login": "me"}})
+    elif path.endswith("/releases"): answer(state["releases"])
+    elif "/pulls?" in path:
+        assert "state=open" in path and "head=me:rel/release" in path and "base=main" in path, path
+        answer([p for p in state["pulls"] if p["open"]])
+    elif method == "POST":
+        state["pulls"].append(dict(fields(), number=len(state["pulls"]) + 1, open=True, html_url="https://example.test/pull")); save(); answer(state["pulls"][-1])
+    elif method == "PATCH":
+        p = state["pulls"][int(path.rsplit("/", 1)[1]) - 1]; p.update(fields()); save(); answer(p)
+    else: die("unexpected " + path)
+else: die("unexpected " + " ".join(a))

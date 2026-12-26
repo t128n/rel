@@ -1,0 +1,67 @@
+namespace rel
+
+// The recipes that come with rel. A file of the same name in `.rel/recipes/` replaces one.
+// Each follows the contract in docs/recipes.md: exit 0 means it's live, and running twice is safe.
+
+priv const GITHUB: str = "set -eu
+live=$$(gh api --paginate 'repos/{owner}/{repo}/releases' --jq '.[] | select(.tag_name == env.REL_TAG and (.draft | not)) | .id')
+if [ -n \"$$live\" ]; then echo \"$$REL_TAG is already on GitHub\"; exit 0; fi
+set --
+for f in \"$$REL_ARTIFACTS\"/*; do
+  if [ -e \"$$f\" ]; then set -- \"$$@\" \"$$f\"; fi
+done
+gh release create \"$$REL_TAG\" \"$$@\" --title \"$$REL_PACKAGE $$REL_VERSION\" --notes-file \"$$REL_NOTES\"
+"
+
+priv const GITHUB_PR: str = "set -eu
+owner=$$(gh api 'repos/{owner}/{repo}' --jq .owner.login)
+number=$$(gh api \"repos/{owner}/{repo}/pulls?state=open&head=$$owner:$$REL_BRANCH&base=$$REL_BASE\" --jq '.[0].number // empty')
+if [ -n \"$$number\" ]; then
+  gh api --method PATCH \"repos/{owner}/{repo}/pulls/$$number\" -f title=\"$$REL_TITLE\" -F body=@\"$$REL_BODY\" --jq .html_url
+else
+  gh api --method POST 'repos/{owner}/{repo}/pulls' -f title=\"$$REL_TITLE\" -f head=\"$$REL_BRANCH\" -f base=\"$$REL_BASE\" -F body=@\"$$REL_BODY\" --jq .html_url
+fi
+"
+
+priv const NPM: str = "set -eu
+name=$$(node -p 'require(\"./package.json\").name')
+version=$$(node -p 'require(\"./package.json\").version')
+if [ \"$$version\" != \"$$REL_VERSION\" ]; then
+  echo \"package.json says $$version, not $$REL_VERSION; add it to version-files in .rel.yml\" >&2; exit 1
+fi
+if [ \"$$(npm view \"$$name@$$REL_VERSION\" version 2>/dev/null || true)\" = \"$$REL_VERSION\" ]; then
+  echo \"$$name@$$REL_VERSION is already on npm\"; exit 0
+fi
+npm publish
+"
+
+priv fn built_in(name: str) -> str {
+    if name == "github" { GITHUB.clone() } else if name == "github-pr" { GITHUB_PR.clone() } else if name == "npm" { NPM.clone() } else { "" }
+}
+
+/// Finds a recipe by name and returns the script to run. Built-in ones are written to `temp`.
+priv fn recipe_path(base: str, temp: str, name: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let own: str = std.path.join(base, ".rel/recipes/$name.sh")
+    if exists(own) { return own }
+    let path: str = std.path.join(temp, "$name.sh")
+    write(path, built_in(name))?
+    path
+}
+
+/// Refuses an unknown recipe before anything is built or tagged.
+pub fn check_recipe(base: str, name: str) needs { std.sys.Fs } fails { Fail } {
+    let plain: bool = name.len() > 0 && !name.contains("/") && !name.contains(" ") && !name.starts_with(".")
+    if !plain { fail Fail { msg: "`$name` isn't a recipe name; put commands in .rel/recipes/<name>.sh and list <name>" } }
+    if built_in(name) == "" && !exists(std.path.join(base, ".rel/recipes/$name.sh")) {
+        fail Fail { msg: "there's no recipe called `$name`; add .rel/recipes/$name.sh" }
+    }
+}
+
+/// Runs a script from `path` in `cwd`, showing its output.
+priv fn run_script(cwd: str, vars: [str], path: str) -> bool needs { std.sys.Process } fails { Fail } {
+    let argv: Vec<str> = ["env"]
+    for v in vars { argv.push(v.clone()) }
+    argv.push("sh")
+    argv.push(path.clone())
+    run_shown(cwd, argv)?
+}
