@@ -174,6 +174,12 @@ def a_version_typed_by_hand_is_never_released():
 
 
 @case
+def a_version_tagged_by_hand_is_never_released():
+    r = Repo(); r.write("api/CHANGELOG.md", "# api\n\n## 1.0.0\n\nFirst\n"); r.push(); r.git("tag", "api@1.0.0"); r.git("push", "-q", "--tags")
+    before = r.state(); r.rel("ci"); assert r.state() == before
+
+
+@case
 def unfinished_work_is_neither_released_nor_touched():
     r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.write("web/package.json", "half done"); r.write("api/new.txt", "x")
     r.rel("release", "--yes"); assert r.read("web/package.json") == "half done" and r.read("api/new.txt") == "x" and "api/new.txt" not in r.git("ls-tree", "-r", "--name-only", "main")

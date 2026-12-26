@@ -229,6 +229,7 @@ pub fn ci(w: Workspace, branch: str, head: str) needs { std.sys.Fs, std.sys.Env,
     let again: Vec<Release> = []
     if !run(w.base, ["git", "log", "-1", "--format=%B", head.clone()])?.contains("\n$LOCAL") {
         for p in w.packages {
+            if prepared_version(read_changelog(w.base, p.dir)?) != p.version { continue }
             let tag: str = p.tag(p.version)
             if ref_sha(refs, "refs/tags/$tag") == head { again.push(Release { version: p.version.clone(), tag, items: [], package: p.clone() }) }
         }
