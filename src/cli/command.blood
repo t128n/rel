@@ -5,6 +5,7 @@ namespace rel
 pub enum Command {
     Status,
     Add { text: str, kind: Kind, packages: Vec<str> },
+    Pre { label: Option<str>, packages: Vec<str> },
     Release { targets: Vec<str>, consent: Consent },
     Ci,
     Help,
@@ -46,8 +47,8 @@ priv fn parse_words(argv: [str]) -> Words fails { Fail } {
         }
         else { fail Fail { msg: "unknown option $w; see `rel --help`" } }
     }
-    let adds = a.kind.is_some() || !a.packages.is_empty()
-    if adds && a.command != "add" && a.command != "help" { fail Fail { msg: "-f, -b and -p only go with `rel add`" } }
+    if a.kind.is_some() && a.command != "add" && a.command != "help" { fail Fail { msg: "-f and -b only go with `rel add`" } }
+    if !a.packages.is_empty() && a.command != "add" && a.command != "pre" && a.command != "help" { fail Fail { msg: "-p only goes with `rel add` and `rel pre`" } }
     if !(a.consent is .Ask) && a.command != "release" && a.command != "help" { fail Fail { msg: "--yes and --dry-run only go with `rel release`" } }
     a
 }
@@ -61,6 +62,12 @@ pub fn parse_command(argv: [str]) -> Command fails { Fail } {
             let text = if a.words.is_empty() { "" } else { a.words[0].trim().clone() }
             if text == "" { fail Fail { msg: "say what changed: rel add \"Fix the login\"" } }
             Command.Add { text, kind: a.kind ?? Kind.Fix, packages: a.packages.clone() }
+        },
+        "pre" => {
+            if a.words.len() != 1 { fail Fail { msg: "name the prerelease, as in `rel pre beta`, or go back to stable with `rel pre exit`" } }
+            if a.words[0] == "exit" { return .Pre { label: .None, packages: a.packages.clone() } }
+            check_label(a.words[0])?
+            Command.Pre { label: .Some(a.words[0].clone()), packages: a.packages.clone() }
         },
         "release" => Command.Release { targets: a.words.clone(), consent: a.consent },
         "ci" => {

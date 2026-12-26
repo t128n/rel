@@ -8,4 +8,4 @@ elif sys.argv[1] == "publish":
     if os.environ.get("FAIL") == "npm": sys.exit("npm error 500")
     p = json.load(open("package.json")); key = f"{p['name']}@{p['version']}"
     if key in state["npm"]: sys.exit("npm error You cannot publish over the previously published versions")
-    state["npm"].append(key); json.dump(state, open(db, "w"))
+    state["npm"].append(key); state.setdefault("dist", {})[key] = sys.argv[3] if sys.argv[2:3] == ["--tag"] else "latest"; json.dump(state, open(db, "w"))

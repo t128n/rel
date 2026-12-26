@@ -1,21 +1,25 @@
 namespace rel
 
-pub struct Release { package: Package, version: str, tag: str, items: Vec<Item>, since: str = "" }
+pub struct Release { package: Package, version: str, tag: str, items: Vec<Item>, base: str = "", since: str = "" }
 
-pub fn next_release(p: Package, notes: [Note]) -> Option<Release> fails { Fail } {
-    let items = items_for(p.name, notes)
-    if items.is_empty() { return .None }
-    let version = next_version(p.version, items)?
-    Option.Some(Release { tag: p.tag(version), version, items, package: p.clone() })
+pub fn next_release(p: Package, w: Workspace) -> Option<Release> needs { std.sys.Fs } fails { Fail } {
+    let items = items_for(p.name, w.notes)
+    let .Some(version) = next_version(p.version, items, p.prerelease)? else { return .None }
+    let base = p.version.clone()
+    if p.prerelease.is_none() && prerelease_label(p.version) != "" {
+        let history = since_stable(read_changelog(w.base, p.dir)?)
+        for i in history.items { items.push(i.clone()) }
+        base = history.stable.clone()
+    }
+    Option.Some(Release { tag: p.tag(version), version, items, base, package: p.clone() })
 }
 
-pub fn plan(w: Workspace, only: Vec<str>, refs: Map<str, str>) -> Vec<Release> fails { Fail } {
+pub fn plan(w: Workspace, only: Vec<str>, refs: Map<str, str>) -> Vec<Release> needs { std.sys.Fs } fails { Fail } {
     let out: Vec<Release> = []
     for p in w.packages {
         if !picked(p.name, only) { continue }
-        if next_release(p, w.notes)? is .Some(r) {
-            let last = p.tag(p.version)
-            if ref_sha(refs, "refs/tags/$last") != "" { r.since = last }
+        if next_release(p, w)? is .Some(r) {
+            r.since = p.released_tag(r.base, refs) ?? ""
             out.push(r)
         }
     }
@@ -29,10 +33,14 @@ pub fn compare(r: Release, repository: Option<str>, to: str) -> str {
     ""
 }
 
+pub fn changes(r: Release) -> str {
+    if r.items.is_empty() { "No changes since ${r.package.version}.\n\n" } else { changelog_text(r.items) }
+}
+
 priv fn entry(r: Release, repository: Option<str>) -> str {
     let url = compare(r, repository, r.tag)
-    let text = changelog_text(r.items)
-    if url == "" { text } else { "$text[Compare with ${r.package.version}]($url)\n\n" }
+    let text = changes(r)
+    if url == "" { text } else { "$text[Compare with ${r.base}]($url)\n\n" }
 }
 
 pub fn prepare(base: str, releases: [Release], notes: [Note], repository: Option<str>) -> Vec<str> needs { std.sys.Fs } fails { Fail } {

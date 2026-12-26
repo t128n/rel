@@ -14,7 +14,7 @@ With `rel ci`, GitHub Actions keeps a release pull request open. You release by 
 2. Turn on the release pull request in `.rel/config.yml`:
 
 	```yaml
-	pr: pkg:git/github.com/t128n/rel@v0.1.0#recipes/github-pr.sh
+	pr: pkg:git/github.com/t128n/rel@0.2.0#recipes/github-pr.sh
 	```
 
 3. In the repository on GitHub, open **Settings > Actions > General**. Select **Allow GitHub Actions to create and approve pull requests**.

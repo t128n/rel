@@ -7,4 +7,4 @@ fi
 if [ "$(npm view "$name@$REL_VERSION" version 2>/dev/null || true)" = "$REL_VERSION" ]; then
   echo "$name@$REL_VERSION is already on npm"; exit 0
 fi
-npm publish
+if [ -n "${REL_PRERELEASE:-}" ]; then npm publish --tag "$REL_PRERELEASE"; else npm publish; fi

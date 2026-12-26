@@ -17,7 +17,8 @@ pub fn status() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fai
     let pending = false
     for p in w.packages {
         out.push("${pad(p.name, width)}  ${p.version}")
-        if next_release(p, w.notes)? is .Some(r) {
+        if p.prerelease is .Some(label) { out.push(" ($label)") }
+        if next_release(p, w)? is .Some(r) {
             pending = true
             out.push(" -> ${r.version}")
             for i in r.items { out.push("\n${item_line(i)}") }

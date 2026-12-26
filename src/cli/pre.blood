@@ -1,0 +1,35 @@
+namespace rel
+
+priv fn set_label(text: str, label: Option<str>) -> str {
+    let out = ""
+    for line in text.lines() {
+        if line.starts_with("prerelease:") { continue }
+        out.push("$line\n")
+        if line.starts_with("version:") { if label is .Some(name) { out.push("prerelease: $name\n") } }
+    }
+    out
+}
+
+pub fn pre(label: Option<str>, packages: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let repo = open_repo(".")?
+    let shared = load_config(repo.root)?
+    let found: Vec<Package> = []
+    for dir in note_dirs(packages, repo)? {
+        let path = at(repo.root, dir, ".rel.yml")
+        if !exists(path) { fail Fail { msg: "there's no package here yet; start with `rel add \"What changed\"`" } }
+        let p = parse_package(dir, read(path)?, shared)?
+        if parse_package(dir, set_label(read(path)?, label), shared)?.prerelease != label {
+            fail Fail { msg: "couldn't change ${if dir == "" { "" } else { "$dir/" }}.rel.yml; set `prerelease` there by hand" }
+        }
+        found.push(p)
+    }
+    for p in found {
+        let path = at(repo.root, p.dir, ".rel.yml")
+        write(path, set_label(read(path)?, label))?
+        let _ = run(repo.root, ["git", "add", "--", path])?
+        say(match label {
+            .Some(name) => "${p.name} makes $name releases now",
+            .None => "${p.name} makes stable releases now",
+        })
+    }
+}

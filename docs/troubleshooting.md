@@ -24,10 +24,11 @@ The message says "It's tagged but not fully published".
 |---|---|
 | `commit and push your changes to .rel/ and .rel.yml first` | Commit and push the notes and settings |
 | `main and origin/main differ; push or pull first` | Push or pull until both are on the same commit |
+| `... would be older than ...` | Pick a prerelease name that sorts later, such as `rc` after `beta`, or run `rel pre exit` |
 | `nothing to release; add a note with rel add` | Add a note, then commit and push it |
 | `this folder isn't in a package; name one with -p` | Change to a package folder, or add `-p PACKAGE` |
 | `add --yes to release without a prompt` | Add `--yes`. There is no terminal to ask on |
 | `... has no version 1.2.0 to update` | Make the file match `version` in `.rel.yml`, or mark the line with `rel-version` |
 | `couldn't fetch the recipe ...` | Check that the tag or commit exists. For a private repository, check that `git fetch` works with its `https://` address |
 | `there's no recipe called ...` | Add the file to `.rel/recipes`, or use a [package URL](recipes.md) |
-| `notes are pending; set pr ...` | [Turn on the release pull request](ci.md#set-it-up) |
+| `releases are pending; set pr ...` | [Turn on the release pull request](ci.md#set-it-up) |

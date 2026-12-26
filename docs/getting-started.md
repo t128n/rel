@@ -55,19 +55,19 @@ Answer `y` when `rel` asks:
 
 ```console
 $ rel release
-hello  0.0.0 -> 0.1.0  (tag v0.1.0)
+hello  0.0.0 -> 0.1.0  (tag hello@0.1.0)
   feature   Say hello
   no recipes, so this only makes the tag
 release? [y/N] y
-tagged v0.1.0
-released v0.1.0
+tagged hello@0.1.0
+released hello@0.1.0
 ```
 
 ## 5. Look at the result
 
 ```console
 $ git log --oneline --decorate -1
-7458048 (HEAD -> main, tag: v0.1.0, origin/main) Release hello 0.1.0
+7458048 (HEAD -> main, tag: hello@0.1.0, origin/main) Release hello 0.1.0
 ```
 
 Your commit hash will differ. The release commit updated `.rel.yml`, wrote `CHANGELOG.md`, and deleted the note. `rel` pushed the commit and the tag together.

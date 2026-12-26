@@ -5,6 +5,8 @@ pub struct Package {
     name: str,
     version: str,
     tag_prefix: str,
+    old_prefix: Option<str>,
+    prerelease: Option<str>,
     version_files: Vec<str>,
     build: Vec<str>,
     artifacts: Vec<str>,
@@ -20,6 +22,23 @@ pub struct Config {
 }
 
 pub fn Package.tag(p: Package, version: str) -> str { "${p.tag_prefix}$version" }
+
+pub fn Package.prefixes(p: Package) -> Vec<str> {
+    if p.old_prefix is .Some(old) { [p.tag_prefix.clone(), old.clone()] } else { [p.tag_prefix.clone()] }
+}
+
+pub fn Package.released_tag(p: Package, version: str, refs: Map<str, str>) -> Option<str> {
+    for prefix in p.prefixes() {
+        if refs.lookup("refs/tags/$prefix$version").is_some() { return .Some("$prefix$version") }
+    }
+    .None
+}
+
+pub fn check_label(label: str) fails { Fail } {
+    let ok = label.len() > 1 && label != "latest" && label != "exit"
+    for i in 0..label.len() { if label.byte(i) < 'a' || label.byte(i) > 'z' { ok = false } }
+    if !ok { fail Fail { msg: "`$label` can't name a prerelease; use lowercase letters, such as `beta`" } }
+}
 
 priv fn yaml_doc(where: str, raw: str) -> yaml.Doc fails { Fail } {
     try { yaml.parse(raw)? } catch { _ => fail Fail { msg: "$where is not valid YAML" } }
@@ -81,16 +100,20 @@ pub fn parse_config(raw: str) -> Config fails { Fail } {
 pub fn parse_package(dir: str, raw: str, shared: Config) -> Package fails { Fail } {
     let where = if dir == "" { ".rel.yml" } else { "$dir/.rel.yml" }
     let doc = yaml_doc(where, raw)?
-    let root = root_of(where, raw, doc, ["name", "version", "tag", "version-files", "build", "artifacts", "publish"])?
+    let root = root_of(where, raw, doc, ["name", "version", "prerelease", "tag", "version-files", "build", "artifacts", "publish"])?
     let .Some(version) = yaml_text(doc, root, "version") else { fail Fail { msg: "$where needs `version: 1.2.3`" } }
     let name = yaml_text(doc, root, "name") ?? leaf(dir)
     if name == "" { fail Fail { msg: "$where needs a `name`" } }
-    let prefix = if dir == "" { "v" } else { "$name@" }
+    let tag = yaml_text(doc, root, "tag")
+    let prerelease = yaml_text(doc, root, "prerelease")
+    if prerelease is .Some(label) { check_label(label)? }
     Package {
         dir: dir.clone(),
+        tag_prefix: if tag is .Some(t) { t.clone() } else { "$name@" },
+        old_prefix: if dir == "" && tag.is_none() { Option.Some("v") } else { Option.None },
         name,
         version,
-        tag_prefix: yaml_text(doc, root, "tag") ?? prefix,
+        prerelease,
         version_files: yaml_list(doc, root, "version-files"),
         build: list_or(doc, root, "build", shared.build),
         artifacts: list_or(doc, root, "artifacts", shared.artifacts),

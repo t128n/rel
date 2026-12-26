@@ -3,17 +3,17 @@ namespace rel
 pub enum Stage {
     Untracked,
     Prepared,
-    Tagged { commit: str },
+    Tagged { tag: str, commit: str },
 }
 
 pub fn stage(w: Workspace, p: Package, refs: Map<str, str>) -> Stage needs { std.sys.Fs } fails { Fail } {
     if prepared_version(read_changelog(w.base, p.dir)?) != p.version { return .Untracked }
-    match refs.lookup("refs/tags/${p.tag(p.version)}") {
-        .Some(commit) => Stage.Tagged { commit },
+    match p.released_tag(p.version, refs) {
+        .Some(tag) => Stage.Tagged { commit: ref_sha(refs, "refs/tags/$tag"), tag },
         .None => Stage.Prepared,
     }
 }
 
-pub fn release_at(p: Package, version: str) -> Release {
-    Release { package: p.clone(), version: version.clone(), tag: p.tag(version), items: [] }
+pub fn release_at(p: Package, version: str, tag: str) -> Release {
+    Release { package: p.clone(), version: version.clone(), tag: tag.clone(), items: [] }
 }

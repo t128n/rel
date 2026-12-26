@@ -12,7 +12,7 @@ pub fn pr_body(releases: [Release], repository: Option<str>, base: str, head: st
     }
     out.push("\n")
     for r in releases {
-        let text = changelog_text(r.items)
+        let text = changes(r)
         out.push("## ${r.package.name} ${r.version}\n\n")
         if out.len() + text.len() > 50000 { text = "This entry is too long to show here. See `${if r.package.dir == "" { "" } else { "${r.package.dir}/" }}CHANGELOG.md` in this pull request.\n\n" }
         out.push(text)
@@ -50,22 +50,22 @@ pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sy
     for p in w.packages {
         match stage(w, p, refs)? {
             .Untracked => {},
-            .Prepared => merged.push(release_at(p, p.version)),
-            .Tagged(commit) => if commit == head && !local { unfinished.push(release_at(p, p.version)) },
+            .Prepared => merged.push(release_at(p, p.version, p.tag(p.version))),
+            .Tagged { tag, commit } => if commit == head && !local { unfinished.push(release_at(p, p.version, tag)) },
         }
     }
     if !merged.is_empty() { let _ = ship(w.base, head, merged, .Prepared)? }
     if !unfinished.is_empty() { let _ = ship(w.base, head, unfinished, .Tagged)? }
 
-    if w.notes.is_empty() {
-        say("no notes pending")
+    if plan(w, [], refs)?.is_empty() {
+        say("nothing pending")
         return
     }
     if ref_sha(refs, "refs/heads/$branch") != head {
         say("$branch has moved on; its own run updates the release PR")
         return
     }
-    let .Some(recipe) = w.config.pr else { fail Fail { msg: "notes are pending; set `pr` in .rel/config.yml to get a release PR" } }
+    let .Some(recipe) = w.config.pr else { fail Fail { msg: "releases are pending; set `pr` in .rel/config.yml to get a release PR" } }
     let linked = with_links(w)
     open_pr(linked, plan(linked, [], refs)?, recipe, head, branch)?
 }

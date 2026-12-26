@@ -1,10 +1,10 @@
 namespace rel
 
 test "the biggest note decides the version" {
-    assert next_version("1.2.3", [item(.Fix, "a")])? == "1.2.4"
-    assert next_version("1.2.3", [item(.Fix, "a"), item(.Feature, "b")])? == "1.3.0"
-    assert next_version("1.2.3", [item(.Breaking, "a"), item(.Feature, "b")])? == "2.0.0"
-    assert next_version("0.2.3", [item(.Breaking, "a")])? == "0.3.0"
+    assert next_version("1.2.3", [item(.Fix, "a")], .None)? == Option.Some("1.2.4")
+    assert next_version("1.2.3", [item(.Fix, "a"), item(.Feature, "b")], .None)? == Option.Some("1.3.0")
+    assert next_version("1.2.3", [item(.Breaking, "a"), item(.Feature, "b")], .None)? == Option.Some("2.0.0")
+    assert next_version("0.2.3", [item(.Breaking, "a")], .None)? == Option.Some("0.3.0")
 }
 
 test "only the package's own version is replaced" {
@@ -22,4 +22,29 @@ test "a missing or ambiguous version is refused" {
         refused += try { let _ = set_version("f", text, "1.2.3", "1.3.0")?; 0 } catch { Fail { .. } => 1 }
     }
     assert refused == 3
+}
+
+test "a prerelease counts up until a bigger change or a new name" {
+    let beta = Option.Some("beta")
+    let cases = [
+        ("0.0.3", Kind.Fix, "beta", "0.0.4-beta.0"),
+        ("0.0.4-beta.0", Kind.Fix, "beta", "0.0.4-beta.1"),
+        ("0.0.4-beta.9", Kind.Fix, "beta", "0.0.4-beta.10"),
+        ("0.0.4-beta.1", Kind.Feature, "beta", "0.1.0-beta.0"),
+        ("0.1.0-beta.0", Kind.Breaking, "beta", "0.1.0-beta.1"),
+        ("1.3.0-beta.0", Kind.Fix, "beta", "1.3.0-beta.1"),
+        ("1.3.0-beta.4", Kind.Breaking, "beta", "2.0.0-beta.0"),
+        ("2.0.0-beta.0", Kind.Feature, "rc", "2.0.0-rc.0"),
+        ("1.3.0-beta", Kind.Fix, "beta", "1.3.0-beta.0"),
+    ]
+    for (from, kind, label, to) in cases { assert next_version(from, [item(kind, "a")], .Some(label.clone()))? == Option.Some(to.clone()) }
+    assert next_version("1.3.0-beta.1", [], beta)?.is_none() && next_version("1.2.3", [], beta)?.is_none() && next_version("1.2.3", [], .None)?.is_none()
+    assert next_version("1.3.0-beta.1", [], .Some("rc"))? == Option.Some("1.3.0-rc.0")
+    assert next_version("1.3.0-rc.1", [], .None)? == Option.Some("1.3.0")
+    assert next_version("1.2.4-rc.1", [item(.Feature, "a")], .None)? == Option.Some("1.3.0")
+}
+
+test "a version never goes backwards" {
+    let refused = try { let _ = next_version("1.3.0-rc.0", [], .Some("beta"))?; false } catch { Fail { .. } => true }
+    assert refused
 }

@@ -12,3 +12,19 @@ test "a misspelled setting is refused" {
     let refused = try { let _ = parse_package("api", "version: 1.0.0\nartifact: x\n", Config {})?; false } catch { Fail { .. } => true }
     assert refused
 }
+
+test "every tag is the name and the version, and old v tags still count" {
+    let p = parse_package("", "name: test\nversion: 0.0.3\n", Config {})?
+    assert p.tag("0.0.4-beta.0") == "test@0.0.4-beta.0"
+    let refs: Map<str, str> = Map.new()
+    refs.insert("refs/tags/v0.0.3", "abc")
+    assert p.released_tag("0.0.3", refs) == Option.Some("v0.0.3")
+    assert parse_package("test", "version: 0.0.3\n", Config {})?.released_tag("0.0.3", refs).is_none()
+}
+
+test "a prerelease name that npm or rel would misread is refused" {
+    let refused: u64 = 0
+    for label in ["latest", "exit", "x", "v1", "Beta", "beta.1", ""] { refused += try { check_label(label)?; 0 } catch { Fail { .. } => 1 } }
+    assert refused == 7
+    check_label("beta")?
+}

@@ -5,6 +5,7 @@ pub fn variables(r: Release, own: str) -> Vec<str> {
         "REL_PACKAGE=${r.package.name}",
         "REL_VERSION=${r.version}",
         "REL_TAG=${r.tag}",
+        "REL_PRERELEASE=${prerelease_label(r.version)}",
         "REL_NOTES=${std.path.join(own, "notes.md")}",
         "REL_ARTIFACTS=${std.path.join(own, "artifacts")}",
     ]

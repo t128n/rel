@@ -23,11 +23,12 @@ if a[:2] == ["release", "create"]:
     while rest:
         w = rest.pop(0)
         if w in ("--title", "--notes-file"): opt[w] = rest.pop(0)
+        elif w == "--prerelease": opt[w] = True
         elif w.startswith("--"): die("unknown flag " + w)
         else: files.append(w)
     tags = subprocess.run(["git", "ls-remote", "origin", "refs/tags/" + tag], capture_output=True, text=True).stdout
     if not tags: die("the tag must exist first")
-    state["releases"].append(dict(id=len(state["releases"]) + 1, tag_name=tag, draft=False, name=opt["--title"], body=open(opt["--notes-file"]).read(),
+    state["releases"].append(dict(id=len(state["releases"]) + 1, tag_name=tag, draft=False, prerelease="--prerelease" in opt, name=opt["--title"], body=open(opt["--notes-file"]).read(),
                                   assets={os.path.basename(f): open(f).read() for f in files})); save()
 elif a[0] == "api":
     path = next(x for x in a if x.startswith("repos/")); method = a[a.index("--method") + 1] if "--method" in a else "GET"

@@ -62,6 +62,42 @@ pub fn add_to_changelog(old: str, name: str, version: str, body: str) -> str {
     "${rest[0..at + 1]}$entry${rest[at + 1..]}"
 }
 
+priv fn section_kind(title: str) -> Option<Kind> {
+    match title { "### Breaking changes" => .Some(.Breaking), "### Features" => .Some(.Feature), "### Fixes" => .Some(.Fix), _ => .None }
+}
+
+pub struct History { stable: str, items: Vec<Item> }
+
+pub fn since_stable(changelog: str) -> History {
+    let out = History { stable: "", items: [] }
+    let kind: Option<Kind> = .None
+    let open = false
+    for line in changelog.lines() {
+        if line.starts_with("## ") {
+            let version = line[3..].trim().clone()
+            if prerelease_label(version) == "" {
+                out.stable = version
+                break
+            }
+            kind = .None
+            open = false
+        } else if line.starts_with("### ") {
+            kind = section_kind(line.trim())
+            open = false
+        } else if kind is .Some(k) {
+            if line.starts_with("- ") {
+                out.items.push(Item { kind: k, text: line[2..].clone() })
+                open = true
+            } else if open && (line.trim() == "" || line.starts_with("  ")) {
+                let last = out.items.len() - 1
+                out.items[last].text = "${out.items[last].text}\n${if line.trim() == "" { "" } else { line[2..].clone() }}"
+            } else { open = false }
+        }
+    }
+    for i in 0..out.items.len() { out.items[i].text = out.items[i].text.trim().clone() }
+    out
+}
+
 pub fn changelog_entry(text: str, version: str) -> Option<str> {
     let entry: Option<str> = .None
     for line in text.lines() {

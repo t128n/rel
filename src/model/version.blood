@@ -1,19 +1,57 @@
 namespace rel
 
-pub fn next_version(current: str, items: [Item]) -> str fails { Fail } {
-    let v = try { semver.Version.parse(current)? } catch {
-        _ => fail Fail { msg: "`$current` is not a version like 1.2.3" },
+priv fn parse_version(text: str) -> semver.Version fails { Fail } {
+    try { semver.Version.parse(text)? } catch { _ => fail Fail { msg: "`$text` is not a version like 1.2.3 or 1.2.3-beta.0" } }
+}
+
+pub fn prerelease_label(version: str) -> str {
+    let v = semver.Version.parse(version) ?? semver.Version.new(0, 0, 0)
+    let pre = v.pre.as_str().to_owned()
+    pre[0..pre.find(".") ?? pre.len()].clone()
+}
+
+priv fn size(v: semver.Version) -> Kind {
+    if v.patch > 0 { .Fix } else if v.minor > 0 { .Feature } else { .Breaking }
+}
+
+priv fn largest(major: u64, items: [Item]) -> Kind {
+    let out: Kind = .Fix
+    for i in items {
+        if i.kind is .Breaking { return if major > 0 { .Breaking } else { .Feature } }
+        if i.kind is .Feature { out = .Feature }
     }
-    if v.is_prerelease() { fail Fail { msg: "prerelease versions such as $current are not supported yet" } }
-    let breaking = false
-    let feature = false
-    for n in items {
-        if n.kind is .Breaking { breaking = true }
-        if n.kind is .Feature { feature = true }
+    out
+}
+
+priv fn covers(have: Kind, need: Kind) -> bool { have is .Breaking || need is .Fix || have == need }
+
+priv fn raise(v: semver.Version, by: Kind) -> semver.Version {
+    match by {
+        .Breaking => semver.Version.new(v.major + 1, 0, 0),
+        .Feature => semver.Version.new(v.major, v.minor + 1, 0),
+        .Fix => semver.Version.new(v.major, v.minor, v.patch + 1),
     }
-    if breaking && v.major > 0 { return semver.Version.new(v.major + 1, 0, 0).to_str() }
-    if breaking || feature { return semver.Version.new(v.major, v.minor + 1, 0).to_str() }
-    semver.Version.new(v.major, v.minor, v.patch + 1).to_str()
+}
+
+priv fn counter(v: semver.Version, label: str) -> u64 {
+    let pre = v.pre.as_str().to_owned()
+    if !pre.starts_with("$label.") { return 0 }
+    (std.num.parse_u64(pre[label.len() + 1..]) ?? 0) + 1
+}
+
+pub fn next_version(current: str, items: [Item], label: Option<str>) -> Option<str> fails { Fail } {
+    let v = parse_version(current)?
+    let moved = v.is_prerelease() && label != Option.Some(prerelease_label(current))
+    if items.is_empty() && !moved { return .None }
+    let need = largest(v.major, items)
+    let stays = v.is_prerelease() && covers(size(v), need)
+    let core = if stays { semver.Version.new(v.major, v.minor, v.patch) } else { raise(v, need) }
+    let next = match label {
+        .None => core.to_str(),
+        .Some(name) => "${core.to_str()}-$name.${if stays { counter(v, name) } else { 0 }}",
+    }
+    if !(parse_version(next)? > v) { fail Fail { msg: "$next would be older than $current; pick a prerelease name that sorts after `${prerelease_label(current)}`" } }
+    .Some(next)
 }
 
 priv fn is_version_byte(b: u8) -> bool {

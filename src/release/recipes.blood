@@ -1,5 +1,9 @@
 namespace rel
 
+priv fn fetch(repo: str, url: str, wanted: str) -> str needs { std.sys.Process } fails { Fail } {
+    run(repo, ["env", "GIT_TERMINAL_PROMPT=0", "git", "fetch", "-q", "--depth", "1", url.clone(), wanted.clone()])?
+}
+
 priv fn fetch_recipe(temp: str, name: str, url: str, version: str, path: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let folder = std.path.join(temp, "recipes")
     let file = std.path.join(folder, name.replace("/", "%2F"))
@@ -8,8 +12,8 @@ priv fn fetch_recipe(temp: str, name: str, url: str, version: str, path: str) ->
     let repo = run(folder, ["mktemp", "-d", "$folder/repo.XXXXXX"])?
     let _ = run(repo, ["git", "init", "-q", "--bare"])?
     let wanted = if is_commit(version) { version.clone() } else { "refs/tags/$version" }
-    let _ = try { run(repo, ["env", "GIT_TERMINAL_PROMPT=0", "git", "fetch", "-q", "--depth", "1", url.clone(), wanted])? } catch {
-        Fail { msg } => fail Fail { msg: "couldn't fetch the recipe $name: ${msg.replace("`env GIT_TERMINAL_PROMPT=0` failed: ", "")}" },
+    let _ = try { fetch(repo, url, wanted)? } catch {
+        Fail { msg } => if is_commit(version) || (fetch(repo, url, "refs/tags/${leaf(url)}@$version") ?? "failed") == "failed" { fail Fail { msg: "couldn't fetch the recipe $name: ${msg.replace("`env GIT_TERMINAL_PROMPT=0` failed: ", "")}" } } else { "" },
     }
     let script = run(repo, ["git", "cat-file", "blob", "FETCH_HEAD:$path"]) ?? ""
     if script == "" { fail Fail { msg: "there's no recipe at $path in $url at $version" } }

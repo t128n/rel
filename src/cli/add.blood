@@ -58,8 +58,8 @@ pub fn add(text: str, kind: Kind, packages: Vec<str>) needs { std.sys.Fs, std.sy
     for dir in note_dirs(packages, repo)? {
         let path = at(root, dir, ".rel.yml")
         if !exists(path) {
-            let prefix = if dir == "" { "v" } else { "${leaf(dir)}@" }
-            let version = starting_version(root, prefix)
+            let version = starting_version(root, "${if dir == "" { leaf(root) } else { leaf(dir) }}@")
+            if version == "0.0.0" && dir == "" { version = starting_version(root, "v") }
             write(path, if dir == "" { "name: ${leaf(root)}\nversion: $version\n" } else { "version: $version\n" })?
             say("made ${if dir == "" { "" } else { "$dir/" }}.rel.yml, starting from $version")
         }
