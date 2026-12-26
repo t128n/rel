@@ -1,5 +1,5 @@
 name: rel
-version: 0.0.0
+version: 0.1.0
 version-files: [package.blood, src/cli/main.blood]
 build:
   - blood pkg lock
