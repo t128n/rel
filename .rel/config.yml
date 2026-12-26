@@ -1,1 +1,1 @@
-publish: pkg:git/github.com/t128n/rel@4afd881fc261d0f48d0b27d0f1bc074cbe2dbf85#recipes/github.sh
+publish: pkg:git/github.com/t128n/rel@v0.1.0#recipes/github.sh
