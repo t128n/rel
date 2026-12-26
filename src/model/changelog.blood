@@ -1,0 +1,53 @@
+namespace rel
+
+priv const MARK: str = "<!-- rel "
+
+priv fn push_section(mut out: str, title: str, kind: Kind, items: [Item]) {
+    let open: bool = false
+    for n in items {
+        if n.kind != kind { continue }
+        if !open {
+            out.push("### $title\n\n")
+            open = true
+        }
+        out.push("- ${n.text.replace("\n", "\n  ")}\n")
+    }
+    if open { out.push("\n") }
+}
+
+pub fn changelog_text(items: [Item]) -> str {
+    let out: str = ""
+    push_section(mut out, "Breaking changes", .Breaking, items)
+    push_section(mut out, "Features", .Feature, items)
+    push_section(mut out, "Fixes", .Fix, items)
+    out
+}
+
+pub fn prepared_version(changelog: str) -> str {
+    for line in changelog.lines() {
+        if line.starts_with(MARK) { return line[MARK.len()..line.find(" -->") ?? line.len()].trim().clone() }
+    }
+    ""
+}
+
+pub fn add_to_changelog(old: str, name: str, version: str, body: str) -> str {
+    let rest: str = ""
+    for line in old.lines() { if !line.starts_with(MARK) { rest.push("$line\n") } }
+    let entry: str = "$MARK$version -->\n## $version\n\n$body"
+    if rest.trim().len() == 0 { return "# $name\n\n$entry" }
+    if rest.starts_with("## ") { return "$entry$rest" }
+    let at: u64 = rest.find("\n## ") ?? rest.len()
+    if at == rest.len() { return "${rest.trim()}\n\n$entry" }
+    "${rest[0..at + 1]}$entry${rest[at + 1..]}"
+}
+
+pub fn changelog_entry(text: str, version: str) -> Option<str> {
+    let entry: Option<str> = .None
+    for line in text.lines() {
+        if line.starts_with("## ") {
+            if entry.is_some() { break }
+            if line.trim() == "## $version" { entry = .Some("") }
+        } else if entry is .Some(t) { entry = .Some("$t$line\n") }
+    }
+    match entry { .Some(t) => .Some(t.trim().clone()), .None => .None }
+}

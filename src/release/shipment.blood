@@ -1,0 +1,116 @@
+namespace rel
+
+pub const LOCAL: str = "Rel: local"
+
+pub enum Landing {
+    Commit { branch: str, changed: Vec<str> },
+    Tags,
+    Nothing,
+}
+
+pub enum Shipment {
+    Pending { notes: Vec<Note>, branch: str },
+    Prepared,
+    Tagged,
+    Building { landing: Landing },
+    Built { landing: Landing },
+    Publishing { commit: str, recipes: str },
+    Released { commit: str },
+}
+
+pub fn title(releases: [Release]) -> str {
+    if releases.len() > 3 { return "Release ${releases.len()} packages" }
+    let names: Vec<str> = []
+    for r in releases { names.push("${r.package.name} ${r.version}") }
+    "Release ${std.text.join(names, ", ")}"
+}
+
+priv fn tags(releases: [Release]) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in releases { out.push(r.tag.clone()) }
+    out
+}
+
+priv fn room(c: Checkout, i: u64) -> str { std.path.join(c.temp, "$i") }
+
+priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs } fails { Fail } {
+    let dir: str = r.package.dir.clone()
+    let then: Package = parse_package(dir, read(at(c.src, dir, ".rel.yml"))?, load_config(c.src)?)?
+    if then.version != r.version { fail Fail { msg: "${r.tag} holds version ${then.version}, so it isn't a release made by rel" } }
+    then.publish = r.package.publish.clone()
+    Release { package: then, version: r.version.clone(), tag: r.tag.clone(), items: [] }
+}
+
+priv fn land(c: Checkout, releases: [Release], landing: Landing) -> str needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let commit: str = match landing {
+        .Commit { branch, changed } => {
+            let made: str = commit(c.src, changed, "${title(releases)}\n\n$LOCAL")?
+            push(c.root, made, tags(releases), Option.Some(branch.clone()))?
+            made
+        },
+        .Tags => {
+            let head: str = head_commit(c.src)?
+            push(c.root, head, tags(releases), Option.None)?
+            head
+        },
+        .Nothing => return head_commit(c.src)?,
+    }
+    for r in releases { say("tagged ${r.tag}") }
+    commit
+}
+
+priv fn publish(c: Checkout, releases: [Release], recipes: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    for i in 0..releases.len() {
+        let r: Release = releases[i].clone()
+        for name in r.package.publish {
+            say("[${r.package.name}] $name")
+            let path: str = recipe_path(recipes, c.temp, name)?
+            if !run_shown(folder(c.src, r.package.dir), variables(r, room(c, i)), ["sh", path])? {
+                fail Fail { msg: "`$name` failed for ${r.package.name} ${r.version}. It's tagged but not fully published. Fix the problem, then run `rel release ${std.text.join(tags(releases[i..]), " ")}`" }
+            }
+        }
+        say("released ${r.tag}")
+    }
+}
+
+priv fn drive(c: Checkout, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let releases: Vec<Release> = planned.clone()
+    let state: Shipment = start.clone()
+    loop {
+        state = match state {
+            .Pending { notes, branch } => {
+                let changed: Vec<str> = prepare(c.src, releases, notes)?
+                Shipment.Building { landing: Landing.Commit { branch: branch.clone(), changed } }
+            },
+            .Prepared => Shipment.Building { landing: Landing.Tags },
+            .Tagged => {
+                for i in 0..releases.len() { releases[i] = as_tagged(c, releases[i])? }
+                Shipment.Building { landing: Landing.Nothing }
+            },
+            .Building(landing) => {
+                for i in 0..releases.len() { build(c.src, room(c, i), releases[i])? }
+                Shipment.Built { landing: landing.clone() }
+            },
+            .Built(landing) => {
+                let commit: str = land(c, releases, landing)?
+                Shipment.Publishing { commit, recipes: if landing is .Nothing { c.root.clone() } else { c.src.clone() } }
+            },
+            .Publishing { commit, recipes } => {
+                publish(c, releases, recipes)?
+                Shipment.Released { commit: commit.clone() }
+            },
+            .Released(commit) => return commit.clone(),
+        }
+    }
+}
+
+pub fn ship(root: str, commit: str, releases: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    for r in releases {
+        for name in r.package.publish { check_recipe(root, name)? }
+        let _ = try { run(root, ["git", "check-ref-format", "refs/tags/${r.tag}"])? } catch { _ => fail Fail { msg: "git doesn't allow a tag called `${r.tag}`" } }
+    }
+    let c: Checkout = open_checkout(root, commit)?
+    let result: Result<str, Fail> = try { drive(c, releases, start)? }
+    c.close()
+    result?
+}

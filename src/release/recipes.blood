@@ -51,11 +51,3 @@ pub fn check_recipe(base: str, name: str) needs { std.sys.Fs } fails { Fail } {
         fail Fail { msg: "there's no recipe called `$name`; add .rel/recipes/$name.sh" }
     }
 }
-
-priv fn run_script(cwd: str, vars: [str], path: str) -> bool needs { std.sys.Process } fails { Fail } {
-    let argv: Vec<str> = ["env"]
-    for v in vars { argv.push(v.clone()) }
-    argv.push("sh")
-    argv.push(path.clone())
-    run_shown(cwd, argv)?
-}

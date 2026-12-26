@@ -1,0 +1,69 @@
+namespace rel
+
+pub fn next_version(current: str, items: [Item]) -> str fails { Fail } {
+    let v: semver.Version = try { semver.Version.parse(current)? } catch {
+        _ => fail Fail { msg: "`$current` is not a version like 1.2.3" },
+    }
+    if v.is_prerelease() { fail Fail { msg: "prerelease versions such as $current are not supported yet" } }
+    let breaking: bool = false
+    let feature: bool = false
+    for n in items {
+        if n.kind is .Breaking { breaking = true }
+        if n.kind is .Feature { feature = true }
+    }
+    if breaking && v.major > 0 { return semver.Version.new(v.major + 1, 0, 0).to_str() }
+    if breaking || feature { return semver.Version.new(v.major, v.minor + 1, 0).to_str() }
+    semver.Version.new(v.major, v.minor, v.patch + 1).to_str()
+}
+
+priv fn is_version_byte(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '.' || b == '-' || b == '+'
+}
+
+priv fn find_version(line: str, version: str) -> Option<u64> {
+    let from: u64 = 0
+    while from < line.len() {
+        let at: u64 = line.find_from(version, from) ?? line.len()
+        if at == line.len() { return .None }
+        let end: u64 = at + version.len()
+        let left: bool = at == 0 || !is_version_byte(line.byte(at - 1)) || line.byte(at - 1) == 'v'
+        if left && (end == line.len() || !is_version_byte(line.byte(end))) { return .Some(at) }
+        from = at + 1
+    }
+    .None
+}
+
+priv fn is_version_key(before: str) -> bool {
+    let key: str = ""
+    for i in 0..before.len() {
+        let b: u8 = before.byte(i)
+        if b == ':' || b == '=' { break }
+        if b != '"' && b != ' ' && b != '\t' && b < 128 { key.push_byte(b) }
+    }
+    key == "version"
+}
+
+pub fn set_version(path: str, text: str, from: str, to: str) -> str fails { Fail } {
+    if text.trim() == from { return text.replace(from, to) }
+    let marked: bool = text.contains("rel-version")
+    let hits: u64 = 0
+    let out: str = ""
+    let start: u64 = 0
+    while start < text.len() {
+        let end: u64 = text.find_from("\n", start) ?? text.len()
+        let line: str = text[start..end].clone()
+        let hit: Option<u64> = find_version(line, from)
+        if hit is .Some(at) {
+            if (marked && line.contains("rel-version")) || (!marked && is_version_key(line[0..at])) {
+                hits += 1
+                line = "${line[0..at]}$to${line[at + from.len()..]}"
+            }
+        }
+        out.push(line)
+        if end < text.len() { out.push("\n") }
+        start = end + 1
+    }
+    if hits == 0 { fail Fail { msg: "$path has no version $from to update; add a `rel-version` comment on the right line" } }
+    if hits > 1 && !marked { fail Fail { msg: "$path has $hits lines that could be the version; add a `rel-version` comment on the right one" } }
+    out
+}
