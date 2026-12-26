@@ -45,6 +45,6 @@ Add a note to every change that users notice, and commit it with the change:
 ./rel release
 ```
 
-`rel` runs its own `github` recipe from the same commit, through the link in `.rel/recipes`. A change in `recipes` reaches other repositories when they move to a newer tag.
+`rel` uses its own `github.sh` recipe by package URL, pinned in `.rel/config.yml`. A change in `recipes` takes effect here, and in other repositories, when the pinned version changes.
 
 The release publishes the Linux x86-64 binary, so run it on that platform.
