@@ -1,0 +1,11 @@
+name: Install Blood
+description: Installs the Blood version that rel is built with
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.23/tools/install/install.sh
+        sh install.sh --version 0.0.23
+        rm install.sh
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"

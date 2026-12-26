@@ -1,0 +1,62 @@
+name: release
+on:
+  push:
+    branches: [main]
+concurrency: release
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      due: ${{ steps.plan.outputs.due }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: plan
+        run: echo "due=$(tools/release-due.sh)" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: plan
+    if: needs.plan.outputs.due == 'true'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/blood
+      - run: tools/build.sh
+      - run: dist/rel-macos-arm64 --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rel-macos-arm64
+          path: dist/rel-macos-arm64
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [test, plan, macos]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.plan.result == 'success' && needs.macos.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PREBUILT: ${{ github.workspace }}/../prebuilt
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: rel-*
+          path: ${{ env.PREBUILT }}
+          merge-multiple: true
+      - name: Let git fetch the recipes
+        run: gh auth setup-git
+      - name: Let rel release itself
+        run: |
+          chmod +x "$PREBUILT"/rel-*
+          "$PREBUILT/rel-linux-x86_64" ci
