@@ -1,0 +1,71 @@
+namespace rel
+
+@derive(Eq, Show) pub enum Recipe {
+    Local(str),
+    Remote { url: str, version: str, path: str },
+}
+
+priv fn decode(s: str) -> Option<str> {
+    let out: str = ""
+    try { std.enc.push_percent_decode(mut out, s)? } catch { _ => return .None }
+    for i in 0..out.len() { if out.byte(i) < 33 || out.byte(i) > 126 { return .None } }
+    .Some(out)
+}
+
+priv fn cut_last(s: str, mark: u8) -> (str, str) {
+    let i: u64 = s.len()
+    while i > 0 {
+        i -= 1
+        if s.byte(i) == mark { return (s[0..i].clone(), s[i + 1..].clone()) }
+    }
+    (s.clone(), "")
+}
+
+priv fn is_plain(name: str) -> bool {
+    for i in 0..name.len() {
+        let b: u8 = name.byte(i)
+        let ok: bool = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.'
+        if !ok { return false }
+    }
+    name.len() > 0 && name != "." && name != ".."
+}
+
+priv fn is_inside(path: str) -> bool {
+    for part in std.text.split(path, "/") { if part == "" || part == "." || part == ".." { return false } }
+    true
+}
+
+priv fn parse_purl(purl: str) -> Option<Recipe> {
+    let (package, path) = cut_last(purl["pkg:".len()..].clone(), '#')
+    let (name, version) = cut_last(package, '@')
+    if package.contains("?") { return .None }
+    let parts: Vec<str> = []
+    for part in std.text.split(name, "/") { parts.push(part.clone()) }
+    if parts.len() < 3 || parts[0] != "git" || !is_plain(parts[1].replace(":", "")) { return .None }
+    for part in parts[2..] { if !is_plain(part) { return .None } }
+    let version: str = decode(version)?
+    let path: str = decode(path)?
+    if version == "" || !is_inside(path) { return .None }
+    .Some(.Remote { url: "https://${name["git/".len()..]}", version, path })
+}
+
+pub fn parse_recipe(text: str) -> Recipe fails { Fail } {
+    if text.starts_with("pkg:") {
+        let .Some(remote) = parse_purl(text) else {
+            fail Fail { msg: "`$text` should look like pkg:git/HOST/PATH@VERSION#path/to/recipe.sh" }
+        }
+        return remote
+    }
+    if !is_plain(text) || text.starts_with(".") {
+        fail Fail { msg: "`$text` isn't a recipe; name a file in .rel/recipes without .sh, or use a package URL like pkg:git/HOST/PATH@VERSION#path/to/recipe.sh" }
+    }
+    Recipe.Local(text.clone())
+}
+
+pub fn is_commit(version: str) -> bool {
+    for i in 0..version.len() {
+        let b: u8 = version.byte(i)
+        if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')) { return false }
+    }
+    version.len() == 40
+}

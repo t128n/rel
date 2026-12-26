@@ -1,38 +1,83 @@
 # Recipes
 
-`publish: [deploy]` runs `.rel/recipes/deploy.sh`, else the built-in `deploy`. Built in: `github`, `npm`, `github-pr`.
+A recipe is a shell script that publishes a release. `rel` has none built in. You use one from a Git repository, or write your own.
 
-## Contract
+## Use an official recipe
 
-1. Exit 0 means live. Anything else stops the release.
-2. Running twice is safe.
-3. The repo is not changed.
+The official recipes are in the [`recipes`](../recipes) folder of `t128n/rel`. Name one by its [package URL](https://packageurl.org):
 
-## `publish`
+```yaml
+publish: pkg:git/github.com/t128n/rel@v0.1.0#recipes/github.sh
+```
 
-Runs with `sh` in the package folder, at the tagged commit, after the build. Build commands get the same variables.
+| Recipe | Setting | Effect |
+|---|---|---|
+| [`github.sh`](../recipes/github.sh) | `publish` | Creates a GitHub release with the artifacts. Needs `gh` |
+| [`npm.sh`](../recipes/npm.sh) | `publish` | Runs `npm publish`. Needs `node` and `npm` |
+| [`github-pr.sh`](../recipes/github-pr.sh) | `pr` | Opens or updates the release pull request. Needs `gh` |
 
-| Variable | Value |
+The two GitHub recipes publish to the host of your `origin` remote if `gh` is signed in there. Otherwise they use the default host of `gh`. Set `GH_HOST` to choose another host.
+
+## Use a recipe from another repository
+
+Any Git repository that you can reach over HTTPS can hold recipes. The package URL starts with the host:
+
+| Host | Example |
+|---|---|
+| github.com, which includes GitHub Enterprise Cloud | `pkg:git/github.com/acme/recipes@v1#deploy.sh` |
+| GitHub Enterprise Cloud with data residency | `pkg:git/acme.ghe.com/platform/recipes@v1#deploy.sh` |
+| GitHub Enterprise Server | `pkg:git/github.acme.com/platform/recipes@v1#deploy.sh` |
+| GitLab | `pkg:git/gitlab.com/acme/tools/recipes@v1#deploy.sh` |
+
+`rel` fetches the file with `git` for every release, before the build. For a private repository, `git` must be able to read it over HTTPS.
+
+A recipe runs with your credentials, so read it before you use it. `VERSION` is a tag or a full commit hash. The owner of a repository can move a tag, but a commit hash always names the same file. Use a commit hash for a repository that you don't control.
+
+## Write your own
+
+1. Create `.rel/recipes/docker.sh`:
+
+	```sh
+	set -eu
+	docker build -t "me/$REL_PACKAGE:$REL_VERSION" .
+	docker push "me/$REL_PACKAGE:$REL_VERSION"
+	```
+
+2. Name the recipe in `.rel.yml` or `.rel/config.yml`:
+
+	```yaml
+	publish: docker
+	```
+
+3. Commit and push both files, then run `rel release`.
+
+To share a recipe between repositories, commit it to one of them, tag it, and use its package URL.
+
+### Rules
+
+- Exit with 0 only when the release is live. Any other exit code stops the release.
+- Make the script safe to run twice. `rel` runs it again when you retry a release.
+- Don't change files that Git tracks.
+
+### Publish recipes
+
+`rel` runs the script with `sh` in the package folder, at the tagged commit, after the build. Build commands get the same variables.
+
+| Variable | Example or meaning |
 |---|---|
 | `REL_PACKAGE` | `api` |
 | `REL_VERSION` | `1.3.0` |
 | `REL_TAG` | `api@1.3.0` |
-| `REL_NOTES` | File with the changelog entry |
-| `REL_ARTIFACTS` | Folder with the artifacts |
+| `REL_NOTES` | The path of a file with the changelog entry |
+| `REL_ARTIFACTS` | The path of a folder with the artifacts |
 
-```sh
-set -eu
-docker build -t "me/$REL_PACKAGE:$REL_VERSION" .
-docker push "me/$REL_PACKAGE:$REL_VERSION"
-```
+### Pull request recipes
 
-## `pr`
+The recipe in the `pr` setting opens or updates the release pull request. `rel ci` runs it at the top of the repository, after it pushes the branch.
 
-Runs at the top of the repo, after the branch is pushed.
-
-| Variable | Value |
+| Variable | Example or meaning |
 |---|---|
 | `REL_BRANCH` | `rel/release` |
-| `REL_BASE` | Branch to merge into |
-| `REL_TITLE` | Title |
-| `REL_BODY` | File with the text |
+| `REL_BASE` | The branch to merge into |
+| `REL_TITLE` | The title of the pull request |
+| `REL_BODY` | The path of a file with the description |

@@ -1,6 +1,6 @@
 Package {
     name: "rel"
-    version: "0.1.0"
+    version: "0.0.0"
     entry: "rel.main"
     deps: [
         Dep { name: "semver", source: .Blood }

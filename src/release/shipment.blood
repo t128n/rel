@@ -106,11 +106,13 @@ priv fn drive(c: Checkout, planned: Vec<Release>, start: Shipment) -> str needs 
 
 pub fn ship(root: str, commit: str, releases: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
     for r in releases {
-        for name in r.package.publish { check_recipe(root, name)? }
         let _ = try { run(root, ["git", "check-ref-format", "refs/tags/${r.tag}"])? } catch { _ => fail Fail { msg: "git doesn't allow a tag called `${r.tag}`" } }
     }
     let c: Checkout = open_checkout(root, commit)?
-    let result: Result<str, Fail> = try { drive(c, releases, start)? }
+    let result: Result<str, Fail> = try {
+        for r in releases { for name in r.package.publish { let _ = recipe_path(root, c.temp, name)? } }
+        drive(c, releases, start)?
+    }
     c.close()
     result?
 }
