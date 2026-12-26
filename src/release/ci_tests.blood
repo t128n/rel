@@ -1,0 +1,19 @@
+namespace rel
+
+priv fn sample(name: str, text: str) -> Release fails { Fail } {
+    let p = parse_package(name, "version: 1.0.0\n", Config {})?
+    Release { tag: p.tag("1.0.1"), package: p, version: "1.0.1", items: [Item { kind: .Fix, text: text.clone(), link: "[#7](https://github.com/me/x/pull/7)" }], base: "1.0.0", since: "$name@1.0.0" }
+}
+
+test "the release pull request says what it releases and how to change it" {
+    let body = pr_body([sample("api", "Fix login")?], Option.Some("https://github.com/me/x"), "main", "abc")
+    assert body == "Merge this pull request to release **api 1.0.1**.\n\n| Package | From | To |\n|---|---|---|\n| api | 1.0.0 | [1.0.1](https://github.com/me/x/compare/api@1.0.0...abc) |\n\n## api 1.0.1\n\n### Fixes\n\n- Fix login ([#7](https://github.com/me/x/pull/7))\n\n---\n\nTo change an entry, edit its note in [`.rel`](https://github.com/me/x/tree/main/.rel) on `main`. rel then updates this pull request. Don't commit to this branch, because rel overwrites it.\n"
+}
+
+test "a long entry never makes the description too big for GitHub" {
+    let long = "x"
+    while long.len() < 60000 { long = "$long$long" }
+    let body = pr_body([sample("api", long)?, sample("web", "Fix menu")?], .None, "main", "abc")
+    assert body.len() < 60000
+    assert body.contains("See `api/CHANGELOG.md`") && body.contains("- Fix menu") && body.contains("release 2 packages")
+}

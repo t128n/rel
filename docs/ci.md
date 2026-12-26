@@ -14,7 +14,7 @@ With `rel ci`, GitHub Actions keeps a release pull request open. You release by 
 2. Turn on the release pull request in `.rel/config.yml`:
 
 	```yaml
-	pr: pkg:git/github.com/t128n/rel@v0.1.0#recipes/github-pr.sh
+	pr: pkg:git/github.com/t128n/rel@0.2.0#recipes/github-pr.sh
 	```
 
 3. In the repository on GitHub, open **Settings > Actions > General**. Select **Allow GitHub Actions to create and approve pull requests**.
@@ -35,6 +35,8 @@ With `rel ci`, GitHub Actions keeps a release pull request open. You release by 
 	    runs-on: ubuntu-latest
 	    steps:
 	      - uses: actions/checkout@v4
+	        with:
+	          fetch-depth: 0
 	      - name: Install rel
 	        run: |
 	          mkdir -p "$HOME/.local/bin"
@@ -55,7 +57,8 @@ Add a step that installs whatever your build needs before `rel ci`. For the offi
 
 ## Good to know
 
-- To change the text of a release, edit the notes in `.rel/`. `rel` overwrites the `rel/release` branch each time.
+- To change the text of a release, edit the notes in `.rel/` on `main`. `rel` overwrites the `rel/release` branch each time.
+- `fetch-depth: 0` gives `rel` the full history. Without it, the release notes don't [link to pull requests](reference.md#links).
 - Pull requests that the default token opens don't start other workflows. If your release pull request needs checks, give `rel ci` a token from a GitHub App or a personal access token.
 - On GitHub Enterprise Server, `gh` reads its token from `GH_ENTERPRISE_TOKEN` instead of `GH_TOKEN`. Use that name for the `rel ci` step.
 - If a job fails, see [Fix a failed release](troubleshooting.md).

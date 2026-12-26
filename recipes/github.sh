@@ -9,4 +9,5 @@ set --
 for f in "$REL_ARTIFACTS"/*; do
   if [ -e "$f" ]; then set -- "$@" "$f"; fi
 done
+if [ -n "${REL_PRERELEASE:-}" ]; then set -- "$@" --prerelease; fi
 gh release create "$REL_TAG" "$@" --title "$REL_PACKAGE $REL_VERSION" --notes-file "$REL_NOTES"

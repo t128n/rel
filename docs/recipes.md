@@ -7,13 +7,13 @@ A recipe is a shell script that publishes a release. `rel` has none built in. Yo
 The official recipes are in the [`recipes`](../recipes) folder of `t128n/rel`. Name one by its [package URL](https://packageurl.org):
 
 ```yaml
-publish: pkg:git/github.com/t128n/rel@v0.1.0#recipes/github.sh
+publish: pkg:git/github.com/t128n/rel@0.2.0#recipes/github.sh
 ```
 
 | Recipe | Setting | Effect |
 |---|---|---|
-| [`github.sh`](../recipes/github.sh) | `publish` | Creates a GitHub release with the artifacts. Needs `gh` |
-| [`npm.sh`](../recipes/npm.sh) | `publish` | Runs `npm publish`. Needs `node` and `npm` |
+| [`github.sh`](../recipes/github.sh) | `publish` | Creates a GitHub release with the artifacts, and marks [prereleases](prereleases.md). Needs `gh` |
+| [`npm.sh`](../recipes/npm.sh) | `publish` | Runs `npm publish`. A prerelease gets its name as the npm tag. Needs `node` and `npm` |
 | [`github-pr.sh`](../recipes/github-pr.sh) | `pr` | Opens or updates the release pull request. Needs `gh` |
 
 The two GitHub recipes publish to the host of your `origin` remote if `gh` is signed in there. Otherwise they use the default host of `gh`. Set `GH_HOST` to choose another host.
@@ -68,6 +68,7 @@ To share a recipe between repositories, commit it to one of them, tag it, and us
 | `REL_PACKAGE` | `api` |
 | `REL_VERSION` | `1.3.0` |
 | `REL_TAG` | `api@1.3.0` |
+| `REL_PRERELEASE` | `beta` for `1.3.0-beta.0`. Empty for a stable release |
 | `REL_NOTES` | The path of a file with the changelog entry |
 | `REL_ARTIFACTS` | The path of a folder with the artifacts |
 

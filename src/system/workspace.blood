@@ -1,6 +1,6 @@
 namespace rel
 
-pub struct Workspace { base: str, config: Config, packages: Vec<Package>, notes: Vec<Note> }
+pub struct Workspace { base: str, config: Config, packages: Vec<Package>, notes: Vec<Note>, repository: Option<str> = .None }
 
 pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let paths = try { git.index.tracked_under(root, git.index.Options.default())? } catch {

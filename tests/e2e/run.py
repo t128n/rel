@@ -1,13 +1,13 @@
-import json, os, shutil, subprocess, sys, tempfile
+import concurrent.futures, json, os, shutil, subprocess, sys, tempfile, traceback
 
 REL = os.path.abspath(sys.argv[1])
 BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
-passed = 0
+cases = []
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OFFICIAL = tempfile.mkdtemp()
 def official(*a): return subprocess.run(["git", "-C", OFFICIAL, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
 shutil.copytree(ROOT + "/recipes", OFFICIAL + "/recipes")
-official("init", "-q", "-b", "main"); official("add", "-A"); official("commit", "-qm", "recipes"); official("tag", "v0.1.0")
+official("init", "-q", "-b", "main"); official("add", "-A"); official("commit", "-qm", "recipes"); official("tag", "v0.1.0"); official("tag", "rel@0.2.0")
 def recipe(name, version="v0.1.0"): return f"pkg:git/github.com/t128n/rel@{version}#recipes/{name}.sh"
 CONFIG = f"publish: [{recipe('github')}, {recipe('npm')}]\npr: {recipe('github-pr')}\n"
 BUILD = "build: mkdir -p dist && echo $REL_VERSION > dist/$REL_PACKAGE.txt\nartifacts: dist/*\n"
@@ -65,9 +65,7 @@ class Repo:
 
 
 def case(f):
-    global passed
-    f(); passed += 1
-    print("ok  ", f.__name__.replace("_", " "))
+    cases.append(f)
 
 
 @case
@@ -102,6 +100,62 @@ def the_pull_request_workflow_ends_in_the_same_release():
     assert refs["api@1.0.1"] == refs["web@2.0.0"] == refs["main"] and set(r.releases()) == {"api@1.0.1", "web@2.0.0"}
     assert len(r.outside()["pulls"]) == 1
     before = r.state(); r.write("x", "x"); r.push(); r.rel("ci"); assert r.outside() == before[3]
+
+
+@case
+def notes_link_to_their_pull_request_and_the_last_release():
+    r = Repo(); url = "https://github.com/me/shop"
+    r.env.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_1=f"url.{r.remote}.insteadOf", GIT_CONFIG_VALUE_1=url)
+    r.git("remote", "set-url", "origin", url); r.git("tag", "api@1.0.0"); r.git("push", "-q", "origin", "api@1.0.0")
+    r.rel("add", "-p", "api", "Fix login"); r.git("add", "-A"); r.git("commit", "-qm", "Fix login (#3)")
+    r.git("switch", "-qc", "topic"); r.rel("add", "-p", "api", "Fix logout"); r.git("commit", "-qm", "wip"); r.git("switch", "-q", "main")
+    r.git("merge", "-q", "--no-ff", "-m", "Merge pull request #4 from me/topic", "topic")
+    note = ".rel/api-fix-login.md"; r.write(note, r.read(note).replace("Fix login", "Fix the login")); r.git("commit", "-qam", "Reword (#5)")
+    r.rel("add", "-p", "web", "Fix menu"); r.push(); sha = r.git("rev-parse", "HEAD")
+    r.rel("ci"); body = r.outside()["pulls"][0]["body"]
+    assert f"- Fix the login ([#3]({url}/pull/3))\n- Fix logout ([#4]({url}/pull/4))\n" in body and f"- Fix menu ([{sha[:7]}]({url}/commit/{sha}))" in body, body
+    assert f"| api | 1.0.0 | [1.0.1]({url}/compare/api@1.0.0...{sha}) |\n| web | 1.0.0 | 1.0.1 |" in body, body
+    shallow = r.t + "/shallow"; subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + r.remote, shallow], check=True, env=r.env)
+    subprocess.run(["git", "-C", shallow, "remote", "set-url", "origin", url], check=True, env=r.env)
+    said = subprocess.run([REL, "ci"], cwd=shallow, env=r.env, capture_output=True, text=True); assert said.returncode == 0 and "fetch-depth: 0" in said.stderr, said
+    assert "/pull/" not in r.outside()["pulls"][0]["body"]
+    r.rel("release", "--yes"); end = f"[Compare with 1.0.0]({url}/compare/api@1.0.0...api@1.0.1)"
+    assert r.releases()["api@1.0.1"]["body"].strip().endswith(end) and end in r.read("api/CHANGELOG.md") and "/pull/3" in r.releases()["api@1.0.1"]["body"]
+
+
+@case
+def one_package_goes_through_beta_and_rc_while_the_other_stays_stable():
+    r = Repo(version="0.0.3"); r.git("tag", "api@0.0.3"); r.git("push", "-q", "origin", "api@0.0.3")
+    def step(tag, *note):
+        if note: r.rel("add", "-p", "api", *note)
+        r.push(); r.rel("release", "--yes"); assert tag in r.refs(), (tag, r.refs()); return r.releases()[tag]
+    assert "api makes beta releases now" in r.rel("pre", "beta", "-p", "api") and r.read("api/.rel.yml").startswith("version: 0.0.3\nprerelease: beta\n")
+    assert "api  0.0.3 (beta)\n" in r.rel()
+    r.rel("add", "-p", "web", "Fix menu")
+    first = step("api@0.0.4-beta.0", "Fix login"); assert first["prerelease"] and "web@0.0.4" in r.refs() and not r.releases()["web@0.0.4"]["prerelease"]
+    step("api@0.0.4-beta.1", "Fix logout")
+    r.rel("pre", "rc", "-p", "api"); assert "No changes since 0.0.4-beta.1." in step("api@0.0.4-rc.0")["body"]
+    r.rel("pre", "exit", cwd="api"); assert "prerelease" not in r.read("api/.rel.yml")
+    last = step("api@0.0.4"); assert not last["prerelease"] and last["body"] == "### Fixes\n\n- Fix logout\n- Fix login\n", last
+    assert r.outside()["dist"] == {"@me/api@0.0.4-beta.0": "beta", "@me/web@0.0.4": "latest", "@me/api@0.0.4-beta.1": "beta", "@me/api@0.0.4-rc.0": "rc", "@me/api@0.0.4": "latest"}
+    assert "nothing to release" in r.rel("release", "--yes", ok=False)
+
+
+@case
+def a_prerelease_and_its_end_go_through_the_pull_request():
+    r = Repo(); r.rel("pre", "beta", "-p", "api"); r.rel("add", "-f", "-p", "api", "Add search"); r.push(); r.rel("ci")
+    assert r.outside()["pulls"][0]["title"] == "Release api 1.1.0-beta.0"; r.merge_pr(); r.rel("ci"); assert r.releases()["api@1.1.0-beta.0"]["prerelease"]
+    r.rel("pre", "exit", "-p", "api"); r.push(); r.rel("ci"); pr = r.outside()["pulls"][1]
+    assert pr["title"] == "Release api 1.1.0" and "- Add search" in pr["body"] and "| api | 1.1.0-beta.0 | 1.1.0 |" in pr["body"], pr
+    r.merge_pr(); r.rel("ci"); assert not r.releases()["api@1.1.0"]["prerelease"]
+
+
+@case
+def a_release_with_an_old_v_tag_is_not_released_again():
+    r = Repo(config=None); r.git("rm", "-rq", "api", "web"); r.write(".rel.yml", "name: test\nversion: 0.1.0\n"); r.write("CHANGELOG.md", "# test\n\n<!-- rel 0.1.0 -->\n## 0.1.0\n\n- x\n")
+    r.push(); r.git("tag", "v0.1.0"); r.git("push", "-q", "--tags"); before = r.state(); r.rel("ci"); assert r.state() == before
+    r.write("later", "x"); r.push(); r.rel("ci"); assert "test@0.1.0" not in r.refs() and "nothing to release" in r.rel("release", "--yes", ok=False)
+    r.rel("release", "v0.1.0", "--yes"); r.rel("add", "Fix login"); r.push(); r.rel("release", "--yes"); assert {"v0.1.0", "test@0.1.1"} < set(r.refs()) and "test@0.1.0" not in r.refs()
 
 
 @case
@@ -197,7 +251,7 @@ def a_branch_that_cannot_be_updated_is_explained():
 def the_first_note_makes_the_package():
     r = Repo(config=None); shutil.rmtree(r.w + "/api"); shutil.rmtree(r.w + "/web"); r.push(); r.git("tag", "v0.4.1")
     r.rel("add", "-f", "Start"); assert r.read(".rel.yml") == "name: work\nversion: 0.4.1\n" and "0.4.1 -> 0.5.0" in r.rel()
-    r.push(); assert "only makes the tag" in r.rel("release", "--dry-run"); r.rel("release", "--yes"); assert "v0.5.0" in r.refs()
+    r.push(); assert "only makes the tag" in r.rel("release", "--dry-run"); r.rel("release", "--yes"); assert "work@0.5.0" in r.refs()
 
 
 @case
@@ -211,7 +265,7 @@ def ci_works_without_a_git_identity():
 def unclear_input_is_refused_and_changes_nothing():
     r = Repo(); before = r.state()
     for args, why in ((["add", "Fix", "login"], "quotes"), (["add"], "say what changed"), (["add", "x"], "-p"), (["add", "-p", "nope", "x"], "nope"), (["-f"], "rel add"),
-                      (["release", "nope"], "nope"), (["release", "api@9.9.9"], "no tag"), (["what"], "unknown command"), (["ci", "x"], "no arguments")):
+                      (["release", "nope"], "nope"), (["release", "api@9.9.9"], "no tag"), (["what"], "unknown command"), (["ci", "x"], "no arguments"), (["pre"], "rel pre beta"), (["pre", "v1", "-p", "api"], "lowercase"), (["pre", "beta", "-p", "nope"], "nope"), (["pre", "beta"], "-p")):
         assert why in r.rel(*args, ok=False), args
     assert r.state() == before
     r.rel("add", "-p", "api", "Fix login"); assert "commit and push" in r.rel("release", "--yes", ok=False)
@@ -224,6 +278,11 @@ def unclear_input_is_refused_and_changes_nothing():
 def a_recipe_can_be_pinned_to_a_commit():
     r = Repo(config=f"publish: {recipe('github', official('rev-parse', 'HEAD'))}\n"); r.rel("add", "-p", "api", "Fix login"); r.push()
     r.rel("release", "--yes"); assert set(r.releases()) == {"api@1.0.1"}
+
+
+@case
+def a_recipe_version_finds_the_tag_with_the_repository_name():
+    r = Repo(config=f"publish: {recipe('github', '0.2.0')}\n"); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("release", "--yes"); assert set(r.releases()) == {"api@1.0.1"}
 
 
 @case
@@ -248,5 +307,13 @@ def the_github_recipes_talk_to_the_host_of_origin():
         assert set(open(r.t + "/hosts").read().split("\n")[:-1]) == {host}, (url, open(r.t + "/hosts").read())
 
 
+def attempt(f):
+    try: f()
+    except Exception: return traceback.format_exc()
+
+
+with concurrent.futures.ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool: results = list(pool.map(attempt, cases))
 shutil.rmtree(OFFICIAL)
-print(passed, "passed")
+for f, error in zip(cases, results): print("FAIL" if error else "ok  ", f.__name__.replace("_", " ")); error and print(error)
+print(results.count(None), "passed")
+sys.exit(any(results))

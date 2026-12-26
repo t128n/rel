@@ -1,0 +1,69 @@
+namespace rel
+
+priv fn is_part(s: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let word = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+        if !word && b != '-' && b != '_' && b != '.' { return false }
+    }
+    s != ""
+}
+
+pub fn repository_url(remote: str) -> Option<str> {
+    let rest = remote.trim().clone()
+    let end = ":"
+    for scheme in ["https://", "ssh://"] {
+        if rest.starts_with(scheme) {
+            rest = rest[scheme.len()..].clone()
+            end = "/"
+        }
+    }
+    let cut = rest.find(end) ?? rest.len()
+    if cut == rest.len() { return .None }
+    let host = rest[0..cut].clone()
+    let path = rest[cut + 1..].clone()
+    if host.contains("@") { host = host[(host.find("@") ?? 0) + 1..].clone() }
+    host = host[0..host.find(":") ?? host.len()].clone()
+    if host == "ssh.github.com" { host = "github.com" }
+    if host != "github.com" && !host.ends_with(".ghe.com") { return .None }
+    if path.ends_with("/") { path = path[0..path.len() - 1].clone() }
+    if path.ends_with(".git") { path = path[0..path.len() - 4].clone() }
+    let slash = path.find("/") ?? path.len()
+    if slash == path.len() || !is_part(host) || !is_part(path[0..slash]) || !is_part(path[slash + 1..]) { return .None }
+    Option.Some("https://$host/$path")
+}
+
+priv fn digits_at(s: str, from: u64) -> str {
+    let end = from
+    while end < s.len() && s.byte(end) >= '0' && s.byte(end) <= '9' { end += 1 }
+    s[from..end].clone()
+}
+
+priv fn pull_number(subject: str) -> Option<str> {
+    let merge = "Merge pull request #"
+    if subject.starts_with(merge) {
+        let n = digits_at(subject, merge.len())
+        if n != "" { return .Some(n) }
+    }
+    let from = 0
+    loop {
+        let at = subject.find_from(" (#", from) ?? subject.len()
+        if at == subject.len() { return .None }
+        let n = digits_at(subject, at + 3)
+        if n != "" && subject[at + 3 + n.len()..] == ")" { return .Some(n) }
+        from = at + 1
+    }
+}
+
+pub fn source_link(repository: str, commit: str, subject: str) -> str {
+    match pull_number(subject) {
+        .Some(n) => "[#$n]($repository/pull/$n)",
+        .None => "[${commit[0..7]}]($repository/commit/$commit)",
+    }
+}
+
+priv fn url_ref(name: str) -> str {
+    name.replace("%", "%25").replace("#", "%23").replace("(", "%28").replace(")", "%29")
+}
+
+pub fn compare_url(repository: str, from: str, to: str) -> str { "$repository/compare/${url_ref(from)}...${url_ref(to)}" }

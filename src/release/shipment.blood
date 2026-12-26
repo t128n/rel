@@ -9,7 +9,7 @@ pub enum Landing {
 }
 
 pub enum Shipment {
-    Pending { notes: Vec<Note>, branch: str },
+    Pending { notes: Vec<Note>, branch: str, repository: Option<str> },
     Prepared,
     Tagged,
     Building { landing: Landing },
@@ -78,8 +78,8 @@ priv fn drive(c: Checkout, planned: Vec<Release>, start: Shipment) -> str needs 
     let state = start.clone()
     loop {
         state = match state {
-            .Pending { notes, branch } => {
-                let changed = prepare(c.src, releases, notes)?
+            .Pending { notes, branch, repository } => {
+                let changed = prepare(c.src, releases, notes, repository)?
                 Shipment.Building { landing: Landing.Commit { branch: branch.clone(), changed } }
             },
             .Prepared => Shipment.Building { landing: Landing.Tags },

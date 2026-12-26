@@ -12,3 +12,23 @@ test "the changelog keeps old entries and remembers what rel prepared" {
     assert prepared_version(two) == "1.1.0"
     assert prepared_version("# api\n\n## 1.2.3\n\nwritten by hand\n") == ""
 }
+
+priv fn rendered(text: str) -> str {
+    let out = changelog_text([Item { kind: .Fix, text: text.clone(), link: "[#1](u)" }])
+    out["### Fixes\n\n".len()..].trim().clone()
+}
+
+test "a link follows the text of a note without breaking its Markdown" {
+    assert rendered("Fix login") == "- Fix login ([#1](u))"
+    assert rendered("Fix login\n\nIt failed.") == "- Fix login\n\n  It failed. ([#1](u))"
+    for last in ["```", "- one", "1. one", "| a |", "> quote", "[a]: https://x"] {
+        assert rendered("Fix login\n\n$last") == "- Fix login\n\n  $last\n\n  ([#1](u))"
+    }
+}
+
+test "a stable release collects the prereleases since the last one" {
+    let log = "# api\n\n<!-- rel 1.3.0-beta.1 -->\n## 1.3.0-beta.1\n\n### Fixes\n\n- Two\n\n  ```\n  ## 1.0.0\n  ```\n\n  ([#2](u))\n\n[Compare with 1.3.0-beta.0](u)\n\n## 1.3.0-beta.0\n\n### Features\n\n- One ([#1](u))\n- Uno\n\n## 1.2.0\n\n### Fixes\n\n- Old\n"
+    let history = since_stable(log)
+    assert history.stable == "1.2.0" && history.items.len() == 3
+    assert changelog_text(history.items) == "### Features\n\n- One ([#1](u))\n- Uno\n\n### Fixes\n\n- Two\n\n  ```\n  ## 1.0.0\n  ```\n\n  ([#2](u))\n\n"
+}

@@ -7,7 +7,7 @@ priv enum Target {
 
 priv fn show(releases: [Release], retry: bool) needs { std.sys.Stdio } {
     for r in releases {
-        let from = if r.items.is_empty() { "" } else { "${r.package.version} -> " }
+        let from = if retry || r.version == r.package.version { "" } else { "${r.package.version} -> " }
         say("${r.package.name}  $from${r.version}  (tag ${r.tag})")
         for i in r.items { say(item_line(i)) }
         if !retry { for c in r.package.build { say("  build     $c") } }
@@ -34,10 +34,11 @@ priv fn decided(consent: Consent) -> bool needs { std.sys.Stdio } fails { Fail }
 
 priv fn as_tag(w: Workspace, word: str) -> Option<Release> {
     for p in w.packages {
-        if !word.starts_with(p.tag_prefix) { continue }
-        let v = word[p.tag_prefix.len()..].clone()
-        if (semver.Version.parse(v) ?? semver.Version.new(0, 0, 0)).to_str() != v { continue }
-        return .Some(release_at(p, v))
+        for prefix in p.prefixes() {
+            if !word.starts_with(prefix) { continue }
+            let v = word[prefix.len()..].clone()
+            if (semver.Version.parse(v) ?? semver.Version.new(0, 0, 0)).to_str() == v { return .Some(release_at(p, v, word)) }
+        }
     }
     .None
 }
@@ -77,9 +78,10 @@ priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, cons
 
     let merged: Vec<Release> = []
     for p in w.packages {
-        if picked(p.name, only) && stage(w, p, refs)? is .Prepared { merged.push(release_at(p, p.version)) }
+        if picked(p.name, only) && stage(w, p, refs)? is .Prepared { merged.push(release_at(p, p.version, p.tag(p.version))) }
     }
-    let pending = plan(w, only)?
+    let linked = with_links(w)
+    let pending = plan(linked, only, refs)?
     if !merged.is_empty() {
         show(merged, false)
         if !decided(consent)? { return }
@@ -92,7 +94,7 @@ priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, cons
     for r in pending { if ref_sha(refs, "refs/tags/${r.tag}") != "" { fail Fail { msg: "tag ${r.tag} already exists" } } }
     show(pending, false)
     if !decided(consent)? { return }
-    let sha = ship(w.base, head, pending, .Pending { notes: w.notes.clone(), branch })?
+    let sha = ship(w.base, head, pending, .Pending { notes: w.notes.clone(), branch, repository: linked.repository.clone() })?
     try {
         let _ = run(w.base, ["git", "fetch", "--tags", "origin"])?
         let _ = run(w.base, ["git", "merge", "--ff-only", sha])?

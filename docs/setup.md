@@ -11,7 +11,7 @@ cd api
 rel add "Fix the login"
 ```
 
-`rel` creates `api/.rel.yml`. It takes the starting version from the newest matching tag, such as `api@1.2.0`, or `v1.2.0` for a package at the top of the repository. Without a matching tag it starts from `0.0.0`. If that is wrong, edit `version` in `.rel.yml` before you commit.
+`rel` creates `api/.rel.yml`. It takes the starting version from the newest matching tag, such as `api@1.2.0`. For a package at the top of the repository, it also reads tags like `v1.2.0`. Without a matching tag it starts from `0.0.0`. If that is wrong, edit `version` in `.rel.yml` before you commit.
 
 ## Keep other files on the same version
 
@@ -38,8 +38,8 @@ Put the settings that all packages share in `.rel/config.yml`:
 build: ./build.sh
 artifacts: dist/*
 publish:
-  - pkg:git/github.com/t128n/rel@v0.1.0#recipes/github.sh
-  - pkg:git/github.com/t128n/rel@v0.1.0#recipes/npm.sh
+  - pkg:git/github.com/t128n/rel@0.2.0#recipes/github.sh
+  - pkg:git/github.com/t128n/rel@0.2.0#recipes/npm.sh
 ```
 
 - `build` runs in the package folder. Use a list for several commands.
@@ -73,4 +73,4 @@ rel release --dry-run
 rel release
 ```
 
-To release by merging a pull request instead, [set up CI](ci.md).
+To release by merging a pull request instead, [set up CI](ci.md). To try a version before everyone gets it, [make a prerelease](prereleases.md).

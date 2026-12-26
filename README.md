@@ -47,6 +47,7 @@ The first `rel add` creates `.rel.yml`, the only file a package needs. `rel rele
 1. [Make your first release](docs/getting-started.md) in a practice repository. Nothing leaves your machine.
 2. [Set up your own project](docs/setup.md) with a build, artifacts, publishing, and several packages.
 3. [Release from CI](docs/ci.md) by merging a pull request.
+4. [Make prereleases](docs/prereleases.md), such as `api@0.0.4-beta.0`, for one package at a time.
 
 Look things up:
 
