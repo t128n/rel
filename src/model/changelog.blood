@@ -3,7 +3,7 @@ namespace rel
 priv const MARK: str = "<!-- rel "
 
 priv fn push_section(mut out: str, title: str, kind: Kind, items: [Item]) {
-    let open: bool = false
+    let open = false
     for n in items {
         if n.kind != kind { continue }
         if !open {
@@ -16,7 +16,7 @@ priv fn push_section(mut out: str, title: str, kind: Kind, items: [Item]) {
 }
 
 pub fn changelog_text(items: [Item]) -> str {
-    let out: str = ""
+    let out = ""
     push_section(mut out, "Breaking changes", .Breaking, items)
     push_section(mut out, "Features", .Feature, items)
     push_section(mut out, "Fixes", .Fix, items)
@@ -31,12 +31,12 @@ pub fn prepared_version(changelog: str) -> str {
 }
 
 pub fn add_to_changelog(old: str, name: str, version: str, body: str) -> str {
-    let rest: str = ""
+    let rest = ""
     for line in old.lines() { if !line.starts_with(MARK) { rest.push("$line\n") } }
-    let entry: str = "$MARK$version -->\n## $version\n\n$body"
+    let entry = "$MARK$version -->\n## $version\n\n$body"
     if rest.trim().len() == 0 { return "# $name\n\n$entry" }
     if rest.starts_with("## ") { return "$entry$rest" }
-    let at: u64 = rest.find("\n## ") ?? rest.len()
+    let at = rest.find("\n## ") ?? rest.len()
     if at == rest.len() { return "${rest.trim()}\n\n$entry" }
     "${rest[0..at + 1]}$entry${rest[at + 1..]}"
 }

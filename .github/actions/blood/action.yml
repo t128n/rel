@@ -1,11 +1,12 @@
 name: Install Blood
-description: Installs the Blood version that rel is built with
+description: Installs the Blood version that package.blood pins
 runs:
   using: composite
   steps:
     - shell: bash
       run: |
-        curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.23/tools/install/install.sh
-        sh install.sh --version 0.0.23
+        version=$(sed -n 's/^ *toolchain: "\(.*\)"$/\1/p' package.blood)
+        curl -fsSLO "https://github.com/anomalyco/blood/raw/v$version/tools/install/install.sh"
+        sh install.sh --version "$version"
         rm install.sh
         echo "$HOME/.blood/bin" >> "$GITHUB_PATH"

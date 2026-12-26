@@ -4,11 +4,12 @@
 
 ## Build and test
 
-You need Blood 0.0.23 and Clang 16 or later. The end-to-end tests also need `git`, `jq`, `node`, and Python 3.
+You need the Blood version that `package.blood` pins as `toolchain`, and Clang 16 or later. The end-to-end tests also need `git`, `jq`, `node`, and Python 3.
 
 ```sh
 blood pkg lock
 blood check
+blood lint
 blood test
 blood build rel.main --release -o ./rel
 python3 tests/e2e/run.py ./rel
@@ -25,9 +26,15 @@ The end-to-end tests replace `gh` and `npm` with the scripts in `tests/e2e/bin`.
 | `src/release` | The release steps |
 | `recipes` | The official recipes, which other repositories use by package URL |
 | `tools` | The scripts that the `release` workflow uses |
-| `src/system` | Files, Git, and processes |
-| `tests/unit` | Tests for `src/model` |
+| `src/system` | Everything that reads files or runs programs |
 | `tests/e2e` | Tests that run the `rel` binary in real Git repositories |
+
+The code follows the [Blood style guide](https://github.com/anomalyco/blood/blob/v0.0.23/docs/guide/style.md):
+
+- Put unit tests next to the code, as `version_tests.blood` for `version.blood`.
+- Write `let x = ...` without a type, unless the compiler asks for one.
+- Keep `src/model` free of files and processes, so that its tests need neither.
+- If `rel` needs a new kind of system access, add it to `caps` in `package.blood`.
 
 ## Describe your change
 

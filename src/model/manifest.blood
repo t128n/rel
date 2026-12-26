@@ -27,7 +27,7 @@ priv fn yaml_doc(where: str, raw: str) -> yaml.Doc fails { Fail } {
 priv fn root_of(where: str, raw: str, doc: yaml.Doc, known: Vec<str>) -> yaml.NodeId fails { Fail } {
     for line in raw.lines() {
         if line.trim().len() == 0 || line.starts_with(" ") || line.starts_with("#") || line.starts_with("-") { continue }
-        let key: str = line[0..line.find(":") ?? line.len()].trim().clone()
+        let key = line[0..line.find(":") ?? line.len()].trim().clone()
         if !known.contains(key) { fail Fail { msg: "$where has an unknown setting `$key`" } }
     }
     let .Some(root) = doc.root_id() else { fail Fail { msg: "$where is empty" } }
@@ -38,7 +38,7 @@ priv fn yaml_list(doc: yaml.Doc, root: yaml.NodeId, key: str) -> Vec<str> {
     let out: Vec<str> = []
     if doc.get(root, key) is .Some(id) {
         if doc.as_str(id) is .Some(one) { return [one.clone()] }
-        let i: u64 = 0
+        let i = 0
         while doc.at(id, i) is .Some(item) {
             if doc.as_str(item) is .Some(s) { out.push(s.clone()) }
             i += 1
@@ -59,9 +59,9 @@ priv fn list_or(doc: yaml.Doc, root: yaml.NodeId, key: str, shared: Vec<str>) ->
 }
 
 pub fn parse_config(raw: str) -> Config fails { Fail } {
-    let where: str = ".rel/config.yml"
-    let doc: yaml.Doc = yaml_doc(where, raw)?
-    let root: yaml.NodeId = root_of(where, raw, doc, ["build", "artifacts", "publish", "pr"])?
+    let where = ".rel/config.yml"
+    let doc = yaml_doc(where, raw)?
+    let root = root_of(where, raw, doc, ["build", "artifacts", "publish", "pr"])?
     Config {
         build: yaml_list(doc, root, "build"),
         artifacts: yaml_list(doc, root, "artifacts"),
@@ -71,13 +71,13 @@ pub fn parse_config(raw: str) -> Config fails { Fail } {
 }
 
 pub fn parse_package(dir: str, raw: str, shared: Config) -> Package fails { Fail } {
-    let where: str = if dir == "" { ".rel.yml" } else { "$dir/.rel.yml" }
-    let doc: yaml.Doc = yaml_doc(where, raw)?
-    let root: yaml.NodeId = root_of(where, raw, doc, ["name", "version", "tag", "version-files", "build", "artifacts", "publish"])?
+    let where = if dir == "" { ".rel.yml" } else { "$dir/.rel.yml" }
+    let doc = yaml_doc(where, raw)?
+    let root = root_of(where, raw, doc, ["name", "version", "tag", "version-files", "build", "artifacts", "publish"])?
     let .Some(version) = yaml_text(doc, root, "version") else { fail Fail { msg: "$where needs `version: 1.2.3`" } }
-    let name: str = yaml_text(doc, root, "name") ?? leaf(dir)
+    let name = yaml_text(doc, root, "name") ?? leaf(dir)
     if name == "" { fail Fail { msg: "$where needs a `name`" } }
-    let prefix: str = if dir == "" { "v" } else { "$name@" }
+    let prefix = if dir == "" { "v" } else { "$name@" }
     Package {
         dir: dir.clone(),
         name,

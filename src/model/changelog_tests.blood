@@ -1,0 +1,14 @@
+namespace rel
+
+priv fn item(kind: Kind, text: str) -> Item { Item { kind, text: text.clone() } }
+
+test "the changelog keeps old entries and remembers what rel prepared" {
+    let one = add_to_changelog("", "api", "1.0.0", changelog_text([item(.Fix, "first")]))
+    let two = add_to_changelog(one, "api", "1.1.0", changelog_text([item(.Feature, "second")]))
+    assert two == "# api\n\n<!-- rel 1.1.0 -->\n## 1.1.0\n\n### Features\n\n- second\n\n## 1.0.0\n\n### Fixes\n\n- first\n\n"
+    assert changelog_entry(two, "1.0.0") == Option.Some("### Fixes\n\n- first")
+    assert changelog_entry(two, "1.1.0") == Option.Some("### Features\n\n- second")
+    assert changelog_entry(two, "2.0.0").is_none()
+    assert prepared_version(two) == "1.1.0"
+    assert prepared_version("# api\n\n## 1.2.3\n\nwritten by hand\n") == ""
+}

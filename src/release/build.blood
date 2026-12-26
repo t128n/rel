@@ -13,7 +13,7 @@ pub fn variables(r: Release, own: str) -> Vec<str> {
 priv fn collect_artifacts(cwd: str, patterns: Vec<str>, into: str) needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     make_dir(into)?
     if patterns.is_empty() { return }
-    let script: str = "for f in ${std.text.join(patterns, " ")}; do
+    let script = "for f in ${std.text.join(patterns, " ")}; do
   if [ ! -f \"$$f\" ] || [ ! -s \"$$f\" ]; then echo \"no file, or an empty one, at $$f\" >&2; exit 1; fi
   if [ -e \"$$1/$$(basename \"$$f\")\" ]; then echo \"two artifacts are named $$(basename \"$$f\")\" >&2; exit 1; fi
   cp \"$$f\" \"$$1/\" || exit 1
@@ -24,8 +24,8 @@ done"
 }
 
 pub fn build(src: str, own: str, r: Release) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
-    let p: Package = r.package.clone()
-    let cwd: str = folder(src, p.dir)
+    let p = r.package.clone()
+    let cwd = folder(src, p.dir)
     let .Some(text) = changelog_entry(read_changelog(src, p.dir)?, r.version) else {
         fail Fail { msg: "the changelog of ${p.name} has no entry for ${r.version}" }
     }

@@ -1,0 +1,15 @@
+namespace rel
+
+test "a recipe is a local name or a pinned package url" {
+    assert parse_recipe("deploy")? == Recipe.Local("deploy")
+    assert parse_recipe("pkg:git/github.com/t128n/rel@v0.1.0#recipes/github.sh")? == Recipe.Remote { url: "https://github.com/t128n/rel", version: "v0.1.0", path: "recipes/github.sh" }
+    assert parse_recipe("pkg:git/git.acme.com:8443/a/b/tools@api%401.0.0#a.sh")? == Recipe.Remote { url: "https://git.acme.com:8443/a/b/tools", version: "api@1.0.0", path: "a.sh" }
+}
+
+test "an unclear recipe is refused" {
+    let refused: u64 = 0
+    let bad = ["", "../x", "a/b", ".x", "pkg:git/github.com/me/tools#a.sh", "pkg:git/github.com/me/tools@v1", "pkg:npm/me/tools@v1#a.sh", "pkg:git/github.com@v1#a.sh", "pkg:github/me/tools@v1#a.sh", "pkg:git/me@github.com/me/tools@v1#a.sh",
+        "pkg:git/github.com/me/tools@v1#../a.sh", "pkg:git/github.com/me/tools@v1#%2e%2e/a.sh", "pkg:git/github.com/me/tools@v1?x=y#a.sh", "pkg:git/github.com/me/..@v1#a.sh", "pkg:git/github.com/me/tools@v1%0a#a.sh"]
+    for text in bad { refused += try { let _ = parse_recipe(text)?; 0 } catch { Fail { .. } => 1 } }
+    assert refused == bad.len()
+}

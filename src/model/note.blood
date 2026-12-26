@@ -17,12 +17,12 @@ pub fn Kind.parse(word: str) -> Option<Kind> {
 }
 
 priv fn unquote(s: str) -> str {
-    let t: str = s.trim().clone()
+    let t = s.trim().clone()
     if t.len() >= 2 && (t.byte(0) == '"' || t.byte(0) == '\'') && t.byte(t.len() - 1) == t.byte(0) { t[1..t.len() - 1].clone() } else { t }
 }
 
 priv fn parse_entry(file: str, line: str) -> Entry fails { Fail } {
-    let cut: u64 = line.len()
+    let cut = line.len()
     while cut > 0 && line.byte(cut - 1) != ':' { cut -= 1 }
     if cut > 0 {
         if Kind.parse(line[cut..].trim()) is .Some(kind) { return Entry { package: unquote(line[0..cut - 1]), kind } }
@@ -30,12 +30,12 @@ priv fn parse_entry(file: str, line: str) -> Entry fails { Fail } {
     fail Fail { msg: "$file: `$line` should look like `package: fix`, `feature` or `breaking`" }
 }
 
-priv enum Part { Start, Header, Text }
+@derive(Copy) priv enum Part { Start, Header, Text }
 
 pub fn parse_note(file: str, raw: str) -> Note fails { Fail } {
     let part: Part = .Start
     let entries: Vec<Entry> = []
-    let text: str = ""
+    let text = ""
     for line in raw.lines() {
         match part {
             .Text => text.push("$line\n"),
@@ -49,9 +49,9 @@ pub fn parse_note(file: str, raw: str) -> Note fails { Fail } {
 }
 
 pub fn format_note(entries: [Entry], text: str) -> str {
-    let out: str = "---\n"
+    let out = "---\n"
     for e in entries {
-        let name: str = if e.package.starts_with("@") { "\"${e.package}\"" } else { e.package.clone() }
+        let name = if e.package.starts_with("@") { "\"${e.package}\"" } else { e.package.clone() }
         out.push("$name: ${e.kind.word()}\n")
     }
     "$out---\n\n$text\n"
@@ -66,12 +66,12 @@ pub fn items_for(package: str, notes: [Note]) -> Vec<Item> {
 }
 
 pub fn slug(text: str) -> str {
-    let out: str = ""
-    let gap: bool = false
+    let out = ""
+    let gap = false
     for i in 0..text.len() {
         if out.len() >= 40 { break }
-        let b: u8 = text.byte(i)
-        let low: u8 = if b >= 'A' && b <= 'Z' { b + 32 } else { b }
+        let b = text.byte(i)
+        let low = if b >= 'A' && b <= 'Z' { b + 32 } else { b }
         if (low >= 'a' && low <= 'z') || (low >= '0' && low <= '9') {
             if gap && out.len() > 0 { out.push("-") }
             gap = false

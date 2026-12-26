@@ -34,22 +34,22 @@ priv fn tags(releases: [Release]) -> Vec<str> {
 priv fn room(c: Checkout, i: u64) -> str { std.path.join(c.temp, "$i") }
 
 priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs } fails { Fail } {
-    let dir: str = r.package.dir.clone()
-    let then: Package = parse_package(dir, read(at(c.src, dir, ".rel.yml"))?, load_config(c.src)?)?
+    let dir = r.package.dir.clone()
+    let then = parse_package(dir, read(at(c.src, dir, ".rel.yml"))?, load_config(c.src)?)?
     if then.version != r.version { fail Fail { msg: "${r.tag} holds version ${then.version}, so it isn't a release made by rel" } }
     then.publish = r.package.publish.clone()
     Release { package: then, version: r.version.clone(), tag: r.tag.clone(), items: [] }
 }
 
 priv fn land(c: Checkout, releases: [Release], landing: Landing) -> str needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
-    let commit: str = match landing {
+    let commit = match landing {
         .Commit { branch, changed } => {
-            let made: str = commit(c.src, changed, "${title(releases)}\n\n$LOCAL")?
+            let made = commit(c.src, changed, "${title(releases)}\n\n$LOCAL")?
             push(c.root, made, tags(releases), Option.Some(branch.clone()))?
             made
         },
         .Tags => {
-            let head: str = head_commit(c.src)?
+            let head = head_commit(c.src)?
             push(c.root, head, tags(releases), Option.None)?
             head
         },
@@ -61,10 +61,10 @@ priv fn land(c: Checkout, releases: [Release], landing: Landing) -> str needs { 
 
 priv fn publish(c: Checkout, releases: [Release], recipes: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     for i in 0..releases.len() {
-        let r: Release = releases[i].clone()
+        let r = releases[i].clone()
         for name in r.package.publish {
             say("[${r.package.name}] $name")
-            let path: str = recipe_path(recipes, c.temp, name)?
+            let path = recipe_path(recipes, c.temp, name)?
             if !run_shown(folder(c.src, r.package.dir), variables(r, room(c, i)), ["sh", path])? {
                 fail Fail { msg: "`$name` failed for ${r.package.name} ${r.version}. It's tagged but not fully published. Fix the problem, then run `rel release ${std.text.join(tags(releases[i..]), " ")}`" }
             }
@@ -74,12 +74,12 @@ priv fn publish(c: Checkout, releases: [Release], recipes: str) needs { std.sys.
 }
 
 priv fn drive(c: Checkout, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
-    let releases: Vec<Release> = planned.clone()
-    let state: Shipment = start.clone()
+    let releases = planned.clone()
+    let state = start.clone()
     loop {
         state = match state {
             .Pending { notes, branch } => {
-                let changed: Vec<str> = prepare(c.src, releases, notes)?
+                let changed = prepare(c.src, releases, notes)?
                 Shipment.Building { landing: Landing.Commit { branch: branch.clone(), changed } }
             },
             .Prepared => Shipment.Building { landing: Landing.Tags },
@@ -92,7 +92,7 @@ priv fn drive(c: Checkout, planned: Vec<Release>, start: Shipment) -> str needs 
                 Shipment.Built { landing: landing.clone() }
             },
             .Built(landing) => {
-                let commit: str = land(c, releases, landing)?
+                let commit = land(c, releases, landing)?
                 Shipment.Publishing { commit, recipes: if landing is .Nothing { c.root.clone() } else { c.src.clone() } }
             },
             .Publishing { commit, recipes } => {
@@ -108,8 +108,8 @@ pub fn ship(root: str, commit: str, releases: Vec<Release>, start: Shipment) -> 
     for r in releases {
         let _ = try { run(root, ["git", "check-ref-format", "refs/tags/${r.tag}"])? } catch { _ => fail Fail { msg: "git doesn't allow a tag called `${r.tag}`" } }
     }
-    let c: Checkout = open_checkout(root, commit)?
-    let result: Result<str, Fail> = try {
+    let c = open_checkout(root, commit)?
+    let result = try {
         for r in releases { for name in r.package.publish { let _ = recipe_path(root, c.temp, name)? } }
         drive(c, releases, start)?
     }

@@ -1,0 +1,25 @@
+namespace rel
+
+test "the biggest note decides the version" {
+    assert next_version("1.2.3", [item(.Fix, "a")])? == "1.2.4"
+    assert next_version("1.2.3", [item(.Fix, "a"), item(.Feature, "b")])? == "1.3.0"
+    assert next_version("1.2.3", [item(.Breaking, "a"), item(.Feature, "b")])? == "2.0.0"
+    assert next_version("0.2.3", [item(.Breaking, "a")])? == "0.3.0"
+}
+
+test "only the package's own version is replaced" {
+    let json = "{\n  \"name\": \"api\",\n  \"version\": \"1.2.3\",\n  \"dependencies\": { \"x\": \"1.2.3\" }\n}\n"
+    assert set_version("package.json", json, "1.2.3", "1.3.0")? == "{\n  \"name\": \"api\",\n  \"version\": \"1.3.0\",\n  \"dependencies\": { \"x\": \"1.2.3\" }\n}\n"
+    let toml = "[package]\nversion = \"1.2.3\"\n[dependencies]\nx = { version = \"1.2.3\" }\n"
+    assert set_version("Cargo.toml", toml, "1.2.3", "1.3.0")? == "[package]\nversion = \"1.3.0\"\n[dependencies]\nx = { version = \"1.2.3\" }\n"
+    assert set_version("VERSION", "1.2.3\n", "1.2.3", "1.3.0")? == "1.3.0\n"
+    assert set_version("v.go", "const V = \"1.2.3\" // rel-version\nconst W = \"1.2.3\"\n", "1.2.3", "1.3.0")? == "const V = \"1.3.0\" // rel-version\nconst W = \"1.2.3\"\n"
+}
+
+test "a missing or ambiguous version is refused" {
+    let refused: u64 = 0
+    for text in ["version: 11.2.3\n", "version: 1.2.30\n", "version: 1.2.3\nversion: 1.2.3\n"] {
+        refused += try { let _ = set_version("f", text, "1.2.3", "1.3.0")?; 0 } catch { Fail { .. } => 1 }
+    }
+    assert refused == 3
+}

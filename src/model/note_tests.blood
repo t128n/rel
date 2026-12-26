@@ -1,0 +1,17 @@
+namespace rel
+
+test "a note can cover several packages and survives a round trip" {
+    let entries = [Entry { package: "@me/api", kind: .Fix }, Entry { package: "web", kind: .Breaking }]
+    let n = parse_note("n.md", format_note(entries, "Fix: the login\n\nMore detail."))?
+    assert n.entries == entries
+    assert n.text == "Fix: the login\n\nMore detail."
+    assert items_for("web", [n]).len() == 1
+}
+
+test "an unclear note is refused" {
+    let refused: u64 = 0
+    for text in ["", "just text", "---\napi: fix\n---\n", "---\napi: patch\n---\n\nx\n", "---\n---\n\nx\n"] {
+        refused += try { let _ = parse_note("n.md", text)?; 0 } catch { Fail { .. } => 1 }
+    }
+    assert refused == 5
+}

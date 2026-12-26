@@ -3,9 +3,9 @@ namespace rel
 pub struct Release { package: Package, version: str, tag: str, items: Vec<Item> }
 
 pub fn next_release(p: Package, notes: [Note]) -> Option<Release> fails { Fail } {
-    let items: Vec<Item> = items_for(p.name, notes)
+    let items = items_for(p.name, notes)
     if items.is_empty() { return .None }
-    let version: str = next_version(p.version, items)?
+    let version = next_version(p.version, items)?
     Option.Some(Release { tag: p.tag(version), version, items, package: p.clone() })
 }
 
@@ -25,12 +25,12 @@ pub fn prepare(base: str, releases: [Release], notes: [Note]) -> Vec<str> needs 
     let texts: Vec<str> = []
     let names: Set<str> = Set.new()
     for r in releases {
-        let p: Package = r.package.clone()
+        let p = r.package.clone()
         names.insert(p.name.clone())
         let files: Vec<str> = [".rel.yml"]
         for f in p.version_files { files.push(f.clone()) }
         for f in files {
-            let path: str = at(base, p.dir, f)
+            let path = at(base, p.dir, f)
             if paths.contains(path) { fail Fail { msg: "$f is listed under `version-files` more than once" } }
             texts.push(set_version(if p.dir == "" { f.clone() } else { "${p.dir}/$f" }, read(path)?, p.version, r.version)?)
             paths.push(path)
@@ -43,7 +43,7 @@ pub fn prepare(base: str, releases: [Release], notes: [Note]) -> Vec<str> needs 
         let left: Vec<Entry> = []
         for e in n.entries { if !names.contains(e.package) { left.push(e.clone()) } }
         if left.len() == n.entries.len() { continue }
-        let path: str = std.path.join(base, n.file)
+        let path = std.path.join(base, n.file)
         if left.is_empty() { remove(path)? }
         else { write(path, format_note(left, n.text))? }
     }

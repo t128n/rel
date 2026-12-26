@@ -3,8 +3,8 @@ namespace rel
 pub struct Checkout { root: str, temp: str, src: str }
 
 pub fn open_checkout(root: str, commit: str) -> Checkout needs { std.sys.Env, std.sys.Process } fails { Fail } {
-    let temp: str = run(root, ["mktemp", "-d", "${std.sys.Env.var("TMPDIR") ?? "/tmp"}/rel.XXXXXX"])?
-    let src: str = std.path.join(temp, "src")
+    let temp = run(root, ["mktemp", "-d", "${std.sys.Env.var("TMPDIR") ?? "/tmp"}/rel.XXXXXX"])?
+    let src = std.path.join(temp, "src")
     let _ = run(root, ["git", "worktree", "add", "--detach", src.clone(), commit.clone()])?
     Checkout { root: root.clone(), temp, src }
 }
@@ -21,7 +21,7 @@ pub fn current_branch(root: str) -> str needs { std.sys.Process } fails { Fail }
 }
 
 pub fn open_repo(start: str) -> git.Repo needs { std.sys.Fs } fails { Fail } {
-    let repo: git.Repo = try { git.discover(start)? } catch { _ => fail Fail { msg: "this isn't inside a git repository" } }
+    let repo = try { git.discover(start)? } catch { _ => fail Fail { msg: "this isn't inside a git repository" } }
     if repo.bare { fail Fail { msg: "this is a bare repository; use a normal clone" } }
     repo
 }
@@ -29,9 +29,9 @@ pub fn open_repo(start: str) -> git.Repo needs { std.sys.Fs } fails { Fail } {
 pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails { Fail } {
     let out: Map<str, str> = Map.new()
     for line in run(root, ["git", "ls-remote", "origin"])?.lines() {
-        let tab: u64 = line.find("\t") ?? line.len()
+        let tab = line.find("\t") ?? line.len()
         if tab == line.len() { continue }
-        let name: str = line[tab + 1..].clone()
+        let name = line[tab + 1..].clone()
         if name.ends_with("^{}") { name = name[0..name.len() - 3].clone() }
         out.insert(name, line[0..tab].clone())
     }
@@ -58,7 +58,7 @@ pub fn push(root: str, sha: str, tags: Vec<str>, branch: Option<str>) needs { st
     for t in tags { argv.push("$sha:refs/tags/$t") }
     try { let _ = run(root, argv)? } catch {
         Fail { msg } => {
-            let refs: Map<str, str> = remote_refs(root) ?? Map.new()
+            let refs = remote_refs(root) ?? Map.new()
             for t in tags {
                 if ref_sha(refs, "refs/tags/$t") != sha { fail Fail { msg: "nothing was tagged or published. $msg" } }
             }
