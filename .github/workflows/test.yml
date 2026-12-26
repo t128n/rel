@@ -1,5 +1,8 @@
 name: test
-on: push
+on:
+  push:
+    branches-ignore: [main]
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -8,14 +11,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Install Blood
-        run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.23/tools/install/install.sh
-          sh install.sh --version 0.0.23
-          rm install.sh
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-      - run: blood pkg lock
+      - uses: ./.github/actions/blood
+      - run: tools/build.sh
       - run: blood check
       - run: blood test
-      - run: blood build rel.main --release -o ./rel
-      - run: python3 tests/e2e/run.py ./rel
+      - run: python3 tests/e2e/run.py dist/rel-linux-x86_64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: rel-linux-x86_64
+          path: dist/rel-linux-x86_64
+          if-no-files-found: error
+          retention-days: 7

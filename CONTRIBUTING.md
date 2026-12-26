@@ -24,7 +24,7 @@ The end-to-end tests replace `gh` and `npm` with the scripts in `tests/e2e/bin`.
 | `src/model` | Versions, notes, changelogs, and settings |
 | `src/release` | The release steps |
 | `recipes` | The official recipes, which other repositories use by package URL |
-| `tools/build.sh` | The release build |
+| `tools` | The scripts that the `release` workflow uses |
 | `src/system` | Files, Git, and processes |
 | `tests/unit` | Tests for `src/model` |
 | `tests/e2e` | Tests that run the `rel` binary in real Git repositories |
@@ -39,13 +39,13 @@ Add a note to every change that users notice, and commit it with the change:
 
 ## Release rel
 
-`rel` releases itself. On an up-to-date `main`, with Blood on your `PATH` and `gh` signed in:
+`rel` releases itself in GitHub Actions. You merge two kinds of pull requests:
 
-```sh
-./rel release --dry-run
-./rel release
-```
+1. Merge your change, with its note, into `main`. `rel ci` opens or updates a pull request called `Release rel X.Y.Z`.
+2. Merge that pull request. The `release` workflow tests the commit and builds the Linux and macOS binaries. Then the new `rel` tags the commit and publishes both.
 
-`rel` uses its own `github.sh` recipe by package URL, pinned in `.rel/config.yml`. A change in `recipes` takes effect here, and in other repositories, when the pinned version changes.
+If the workflow fails, fix the cause and re-run the failed jobs. If you re-run them more than 7 days later, re-run all jobs, because the binaries have expired.
 
-The release publishes one binary, for the platform that you run it on. `tools/build.sh` names it `rel-linux-x86_64` or `rel-macos-arm64`, and refuses other platforms.
+`rel release` on your own machine stops before the tag, because one machine can't build both binaries.
+
+`rel` uses its own recipes by package URL, pinned in `.rel/config.yml`. A change in `recipes` takes effect here, and in other repositories, when the pinned version changes.
