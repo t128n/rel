@@ -22,7 +22,7 @@ pub fn recipe_path(base: str, temp: str, name: str) -> str needs { std.sys.Fs, s
         .Remote { url, version, path } => fetch_recipe(temp, name, url, version, path)?,
         .Local(_) => {
             let path: str = std.path.join(base, ".rel/recipes/$name.sh")
-            if !exists(path) { fail Fail { msg: "there's no recipe called `$name`; add .rel/recipes/$name.sh, or name one with a package URL like pkg:github/t128n/rel@VERSION#recipes/github.sh" } }
+            if !exists(path) { fail Fail { msg: "there's no recipe called `$name`; add .rel/recipes/$name.sh, or name one with a package URL like pkg:git/github.com/t128n/rel@VERSION#recipes/github.sh" } }
             path
         },
     }

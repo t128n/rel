@@ -1,4 +1,8 @@
 set -eu
+url=$(git remote get-url origin)
+host=${url#*://}; host=${host%%/*}; host=${host##*@}; host=${host%%:*}
+if [ "$host" = ssh.github.com ]; then host=github.com; fi
+if [ -z "${GH_HOST:-}" ] && [ -n "$host" ] && gh auth token --hostname "$host" >/dev/null 2>&1; then export GH_HOST="$host"; fi
 owner=$(gh api 'repos/{owner}/{repo}' --jq .owner.login)
 number=$(gh api "repos/{owner}/{repo}/pulls?state=open&head=$owner:$REL_BRANCH&base=$REL_BASE" --jq '.[0].number // empty')
 if [ -n "$number" ]; then

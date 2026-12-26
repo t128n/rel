@@ -75,9 +75,9 @@ The largest change among the pending notes decides the next version.
 | Form | Runs |
 |---|---|
 | `NAME` | `.rel/recipes/NAME.sh` in your repository |
-| `pkg:github/OWNER/REPO@VERSION#PATH` | The file at `PATH` in a GitHub repository |
+| `pkg:git/HOST/REPO@VERSION#FILE` | `FILE` from the Git repository at `https://HOST/REPO` |
 
-The second form is a [package URL](https://packageurl.org). `VERSION` is a tag or a full commit hash, and it is required. Write `@` in a tag as `%40`. Qualifiers (`?key=value`) and package types other than `github` aren't supported.
+The second form is a [package URL](https://packageurl.org) of the type `git`. `HOST` can include a port. `VERSION` is a tag or a full commit hash, and it is required. Write `@` in a tag as `%40`. Qualifiers (`?key=value`) and other package types aren't supported.
 
 ## Notes
 

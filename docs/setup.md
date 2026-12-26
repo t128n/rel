@@ -38,8 +38,8 @@ Put the settings that all packages share in `.rel/config.yml`:
 build: ./build.sh
 artifacts: dist/*
 publish:
-  - pkg:github/t128n/rel@v0.1.0#recipes/github.sh
-  - pkg:github/t128n/rel@v0.1.0#recipes/npm.sh
+  - pkg:git/github.com/t128n/rel@v0.1.0#recipes/github.sh
+  - pkg:git/github.com/t128n/rel@v0.1.0#recipes/npm.sh
 ```
 
 - `build` runs in the package folder. Use a list for several commands.

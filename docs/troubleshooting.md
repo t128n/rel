@@ -28,6 +28,6 @@ The message says "It's tagged but not fully published".
 | `this folder isn't in a package; name one with -p` | Change to a package folder, or add `-p PACKAGE` |
 | `add --yes to release without a prompt` | Add `--yes`. There is no terminal to ask on |
 | `... has no version 1.2.0 to update` | Make the file match `version` in `.rel.yml`, or mark the line with `rel-version` |
-| `couldn't fetch the recipe ...` | Check that the tag or commit exists. For a private repository, check that `git fetch` works with its `https://github.com` address |
+| `couldn't fetch the recipe ...` | Check that the tag or commit exists. For a private repository, check that `git fetch` works with its `https://` address |
 | `there's no recipe called ...` | Add the file to `.rel/recipes`, or use a [package URL](recipes.md) |
 | `notes are pending; set pr ...` | [Turn on the release pull request](ci.md#set-it-up) |

@@ -41,22 +41,23 @@ priv fn parse_purl(purl: str) -> Option<Recipe> {
     if package.contains("?") { return .None }
     let parts: Vec<str> = []
     for part in std.text.split(name, "/") { parts.push(part.clone()) }
-    if parts.len() != 3 || parts[0] != "github" || !is_plain(parts[1]) || !is_plain(parts[2]) { return .None }
+    if parts.len() < 3 || parts[0] != "git" || !is_plain(parts[1].replace(":", "")) { return .None }
+    for part in parts[2..] { if !is_plain(part) { return .None } }
     let version: str = decode(version)?
     let path: str = decode(path)?
     if version == "" || !is_inside(path) { return .None }
-    .Some(.Remote { url: "https://github.com/${parts[1]}/${parts[2]}", version, path })
+    .Some(.Remote { url: "https://${name["git/".len()..]}", version, path })
 }
 
 pub fn parse_recipe(text: str) -> Recipe fails { Fail } {
     if text.starts_with("pkg:") {
         let .Some(remote) = parse_purl(text) else {
-            fail Fail { msg: "`$text` should look like pkg:github/OWNER/REPO@VERSION#path/to/recipe.sh" }
+            fail Fail { msg: "`$text` should look like pkg:git/HOST/PATH@VERSION#path/to/recipe.sh" }
         }
         return remote
     }
     if !is_plain(text) || text.starts_with(".") {
-        fail Fail { msg: "`$text` isn't a recipe; name a file in .rel/recipes without .sh, or use a package URL like pkg:github/OWNER/REPO@VERSION#path/to/recipe.sh" }
+        fail Fail { msg: "`$text` isn't a recipe; name a file in .rel/recipes without .sh, or use a package URL like pkg:git/HOST/PATH@VERSION#path/to/recipe.sh" }
     }
     Recipe.Local(text.clone())
 }

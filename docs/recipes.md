@@ -1,13 +1,13 @@
 # Recipes
 
-A recipe is a shell script that publishes a release. `rel` has none built in. You use one from a GitHub repository, or write your own.
+A recipe is a shell script that publishes a release. `rel` has none built in. You use one from a Git repository, or write your own.
 
 ## Use an official recipe
 
 The official recipes are in the [`recipes`](../recipes) folder of `t128n/rel`. Name one by its [package URL](https://packageurl.org):
 
 ```yaml
-publish: pkg:github/t128n/rel@v0.1.0#recipes/github.sh
+publish: pkg:git/github.com/t128n/rel@v0.1.0#recipes/github.sh
 ```
 
 | Recipe | Setting | Effect |
@@ -16,13 +16,18 @@ publish: pkg:github/t128n/rel@v0.1.0#recipes/github.sh
 | [`npm.sh`](../recipes/npm.sh) | `publish` | Runs `npm publish`. Needs `node` and `npm` |
 | [`github-pr.sh`](../recipes/github-pr.sh) | `pr` | Opens or updates the release pull request. Needs `gh` |
 
+The two GitHub recipes publish to the host of your `origin` remote if `gh` is signed in there. Otherwise they use the default host of `gh`. Set `GH_HOST` to choose another host.
+
 ## Use a recipe from another repository
 
-Any GitHub repository can hold recipes:
+Any Git repository that you can reach over HTTPS can hold recipes. The package URL starts with the host:
 
-```yaml
-publish: pkg:github/OWNER/REPO@VERSION#path/to/recipe.sh
-```
+| Host | Example |
+|---|---|
+| github.com, which includes GitHub Enterprise Cloud | `pkg:git/github.com/acme/recipes@v1#deploy.sh` |
+| GitHub Enterprise Cloud with data residency | `pkg:git/acme.ghe.com/platform/recipes@v1#deploy.sh` |
+| GitHub Enterprise Server | `pkg:git/github.acme.com/platform/recipes@v1#deploy.sh` |
+| GitLab | `pkg:git/gitlab.com/acme/tools/recipes@v1#deploy.sh` |
 
 `rel` fetches the file with `git` for every release, before the build. For a private repository, `git` must be able to read it over HTTPS.
 

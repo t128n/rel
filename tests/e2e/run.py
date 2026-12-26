@@ -8,7 +8,7 @@ OFFICIAL = tempfile.mkdtemp()
 def official(*a): return subprocess.run(["git", "-C", OFFICIAL, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
 shutil.copytree(ROOT + "/recipes", OFFICIAL + "/recipes")
 official("init", "-q", "-b", "main"); official("add", "-A"); official("commit", "-qm", "recipes"); official("tag", "v0.1.0")
-def recipe(name, version="v0.1.0"): return f"pkg:github/t128n/rel@{version}#recipes/{name}.sh"
+def recipe(name, version="v0.1.0"): return f"pkg:git/github.com/t128n/rel@{version}#recipes/{name}.sh"
 CONFIG = f"publish: [{recipe('github')}, {recipe('npm')}]\npr: {recipe('github-pr')}\n"
 BUILD = "build: mkdir -p dist && echo $REL_VERSION > dist/$REL_PACKAGE.txt\nartifacts: dist/*\n"
 
@@ -222,10 +222,23 @@ def a_recipe_can_be_pinned_to_a_commit():
 @case
 def a_recipe_that_cannot_be_fetched_stops_the_release_before_the_build():
     for ref, why in ((recipe("github", "v9.9.9"), "couldn't fetch"), (recipe("github", "main"), "couldn't fetch"), (recipe("nope"), "no recipe at recipes/nope.sh"),
-                     ("pkg:github/t128n/rel@v0.1.0#recipes", "no recipe at recipes"), ("pkg:github/t128n/rel#recipes/github.sh", "should look like"), ("github", ".rel/recipes/github.sh")):
+                     ("pkg:git/github.com/t128n/rel@v0.1.0#recipes", "no recipe at recipes"), ("pkg:git/github.com/t128n/rel#recipes/github.sh", "should look like"), ("github", ".rel/recipes/github.sh")):
         r = Repo(config=f"publish: {ref}\npr: {ref}\n"); r.rel("add", "-p", "api", "Fix login"); r.push(); before = r.state()
         said = r.rel("release", "--yes", ok=False); assert why in said and "[api]" not in said, said
         assert why in r.rel("ci", ok=False); assert r.state() == before
+
+
+@case
+def the_github_recipes_talk_to_the_host_of_origin():
+    for url, known, host in (("https://github.com/me/x", "github.com", "github.com"), ("git@acme.ghe.com:me/x.git", "github.com acme.ghe.com", "acme.ghe.com"),
+                             ("ssh://git@git.acme.com:2222/me/x", "git.acme.com", "git.acme.com"), ("https://u:p@git.acme.com:8443/me/x", "git.acme.com", "git.acme.com"),
+                             ("ssh://git@ssh.github.com:443/me/x", "github.com", "github.com"), ("git@work:me/x", "github.com", ""), ("/srv/x.git", "github.com", "")):
+        r = Repo(); r.git("remote", "set-url", "origin", url); r.write("body", "x")
+        env = {**r.env, "HOSTS": known, "HOST_LOG": r.t + "/hosts", "REL_TAG": "v1", "REL_BRANCH": "rel/release", "REL_BASE": "main", "REL_TITLE": "x", "REL_BODY": "body"}
+        env.pop("GH_HOST", None)
+        json.dump({"releases": [{"id": 1, "tag_name": "v1", "draft": False}], "pulls": [], "npm": []}, open(env["FAKE_DB"], "w"))
+        for name in ("github", "github-pr"): subprocess.run(["sh", f"{ROOT}/recipes/{name}.sh"], cwd=r.w, env=env, check=True, capture_output=True)
+        assert set(open(r.t + "/hosts").read().split("\n")[:-1]) == {host}, (url, open(r.t + "/hosts").read())
 
 
 shutil.rmtree(OFFICIAL)

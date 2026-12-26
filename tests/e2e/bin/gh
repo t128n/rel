@@ -15,6 +15,8 @@ def answer(x):
     r = subprocess.run(["jq", "-r", a[a.index("--jq") + 1]], input=json.dumps(x), text=True, capture_output=True)
     if r.returncode: die(r.stderr)
     sys.stdout.write(r.stdout)
+if a[:2] == ["auth", "token"]: sys.exit(a[a.index("--hostname") + 1] not in os.environ.get("HOSTS", "").split())
+if "HOST_LOG" in os.environ: open(os.environ["HOST_LOG"], "a").write(os.environ.get("GH_HOST", "") + "\n")
 if a[:2] == ["release", "create"]:
     if fail == "github": die("HTTP 502")
     tag, rest, files, opt = a[2], a[3:], [], {}

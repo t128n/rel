@@ -1,4 +1,8 @@
 set -eu
+url=$(git remote get-url origin)
+host=${url#*://}; host=${host%%/*}; host=${host##*@}; host=${host%%:*}
+if [ "$host" = ssh.github.com ]; then host=github.com; fi
+if [ -z "${GH_HOST:-}" ] && [ -n "$host" ] && gh auth token --hostname "$host" >/dev/null 2>&1; then export GH_HOST="$host"; fi
 live=$(gh api --paginate 'repos/{owner}/{repo}/releases' --jq '.[] | select(.tag_name == env.REL_TAG and (.draft | not)) | .id')
 if [ -n "$live" ]; then echo "$REL_TAG is already on GitHub"; exit 0; fi
 set --
