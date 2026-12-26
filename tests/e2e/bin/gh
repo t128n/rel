@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Stand-in for the GitHub CLI: enough of releases and pull requests for the built-in recipes."""
 import json, os, subprocess, sys
 db = os.environ["FAKE_DB"]; fail = os.environ.get("FAIL", "")
 state = json.load(open(db)) if os.path.exists(db) else {"releases": [], "pulls": [], "npm": []}

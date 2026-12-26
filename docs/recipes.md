@@ -1,41 +1,38 @@
 # Recipes
 
-A recipe is a shell script that connects rel to one service. `publish: [deploy]` runs `.rel/recipes/deploy.sh`. If that file doesn't exist, rel looks for a built-in recipe: `github`, `npm` or `github-pr`. Your own file wins over a built-in one with the same name.
+`publish: [deploy]` runs `.rel/recipes/deploy.sh`, else the built-in `deploy`. Built in: `github`, `npm`, `github-pr`.
 
-## What a publish recipe gets
+## Contract
 
-It runs with `sh`, in the package's folder, at the tagged commit, after the build.
+1. Exit 0 means live. Anything else stops the release.
+2. Running twice is safe.
+3. The repo is not changed.
 
-| Variable | Example |
+## `publish`
+
+Runs with `sh` in the package folder, at the tagged commit, after the build. Build commands get the same variables.
+
+| Variable | Value |
 |---|---|
 | `REL_PACKAGE` | `api` |
 | `REL_VERSION` | `1.3.0` |
 | `REL_TAG` | `api@1.3.0` |
-| `REL_NOTES` | A file with this release's changelog entry |
-| `REL_ARTIFACTS` | A folder with the artifacts; empty if there are none |
-
-Build commands get the same variables. Tokens come from your own environment.
-
-## What rel expects
-
-1. **Exit 0 means it's live.** Anything else means it failed, and rel stops there.
-2. **Running it twice is safe.** If the version is already out, exit 0.
-3. **It doesn't change the repo.** Only rel commits and tags.
+| `REL_NOTES` | File with the changelog entry |
+| `REL_ARTIFACTS` | Folder with the artifacts |
 
 ```sh
-# .rel/recipes/docker.sh
 set -eu
 docker build -t "me/$REL_PACKAGE:$REL_VERSION" .
 docker push "me/$REL_PACKAGE:$REL_VERSION"
 ```
 
-## The PR recipe
+## `pr`
 
-`pr: github-pr` in `.rel/config.yml` names the recipe that opens or updates the release PR. It runs at the top of the repo, after rel has pushed the branch.
+Runs at the top of the repo, after the branch is pushed.
 
-| Variable | What it is |
+| Variable | Value |
 |---|---|
-| `REL_BRANCH` | The branch to merge, `rel/release` |
-| `REL_BASE` | The branch to merge into |
-| `REL_TITLE` | The title |
-| `REL_BODY` | A file with the text |
+| `REL_BRANCH` | `rel/release` |
+| `REL_BASE` | Branch to merge into |
+| `REL_TITLE` | Title |
+| `REL_BODY` | File with the text |

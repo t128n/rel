@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Stand-in for npm: `view` and `publish` against a local list."""
 import json, os, sys
 db = os.environ["FAKE_DB"]; state = json.load(open(db)) if os.path.exists(db) else {"releases": [], "pulls": [], "npm": []}
 if sys.argv[1] == "view":

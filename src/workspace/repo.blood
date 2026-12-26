@@ -19,7 +19,6 @@ pub fn at(base: str, dir: str, file: str) -> str {
     if dir == "" { std.path.join(base, file) } else { std.path.join(std.path.join(base, dir), file) }
 }
 
-/// Runs a program in `cwd` and returns what it printed. A failure carries its error text.
 pub fn run(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process } fails { Fail } {
     let cmd: std.sys.Command = std.sys.command(argv[0])
     for i in 1..argv.len() { std.sys.arg(mut cmd, argv[i]) }
@@ -34,7 +33,6 @@ pub fn run(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process } fails { Fa
     out.stdout.trim().clone()
 }
 
-/// Like `run`, but the program prints straight to the terminal.
 pub fn run_shown(cwd: str, argv: Vec<str>) -> bool needs { std.sys.Process } fails { Fail } {
     let cmd: std.sys.Command = std.sys.command(argv[0])
     for i in 1..argv.len() { std.sys.arg(mut cmd, argv[i]) }
@@ -47,7 +45,6 @@ pub fn run_shown(cwd: str, argv: Vec<str>) -> bool needs { std.sys.Process } fai
     out.status is .Code(0)
 }
 
-/// Every package git tracks. Reads the index directly; asks git when the index format is unusual.
 pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let paths: Vec<str> = try { git.index.tracked_under(root, git.index.Options.default())? } catch {
         _ => run(root, ["git", "ls-files", "--", ".rel.yml", "**/.rel.yml"])?.lines(),
@@ -59,7 +56,6 @@ pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process }
     dirs
 }
 
-/// The whole repo as rel sees it: every package, and every pending note.
 pub struct Workspace { base: str, config: Config, packages: Vec<Package>, notes: Vec<Note> }
 
 pub fn load_config(base: str) -> Config needs { std.sys.Fs } fails { Fail } {
@@ -67,7 +63,6 @@ pub fn load_config(base: str) -> Config needs { std.sys.Fs } fails { Fail } {
     if exists(path) { parse_config(read(path)?)? } else { Config {} }
 }
 
-/// Pending notes, in file-name order.
 priv fn load_notes(base: str) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
     let folder: str = std.path.join(base, ".rel")
     if !exists(folder) { return [] }
@@ -107,10 +102,8 @@ pub fn read_changelog(base: str, dir: str) -> str needs { std.sys.Fs } fails { F
     if exists(path) { read(path)? } else { "" }
 }
 
-/// One package at one version.
 pub struct Release { package: Package, version: str, tag: str, items: Vec<Item> }
 
-/// The plan: every package with pending notes, and its next version. `only` narrows it to some names.
 pub fn plan(w: Workspace, only: [str]) -> Vec<Release> fails { Fail } {
     let out: Vec<Release> = []
     for p in w.packages {
@@ -128,8 +121,6 @@ pub fn picked(name: str, only: [str]) -> bool {
     only.len() == 0
 }
 
-/// Turns the plan into files under `base`: versions, changelogs, and notes used up. Every new text is
-/// worked out before the first write. Returns the files that may be new to git.
 pub fn prepare(base: str, releases: [Release], notes: [Note]) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
     let paths: Vec<str> = []
     let texts: Vec<str> = []

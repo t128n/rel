@@ -1,28 +1,22 @@
 namespace rel
 
 @derive(Copy, Eq) pub enum Mode {
-    /// Prepare and ship in one go: bump, build, commit, push the commit and tags together.
     Prepare,
-    /// The versions are already committed; build them and add the tags.
     Tag,
-    /// The tags exist; build from them and run the recipes again.
     Retry,
 }
 
-/// In the commit of a local `rel release`, so CI leaves the publishing to the machine that started it.
 priv const LOCAL: str = "Rel: local"
 priv const PR_BRANCH: str = "rel/release"
 
 pub fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(line) }
 
-/// Every branch and tag on origin, with the commit it points at.
 pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails { Fail } {
     let out: Map<str, str> = Map.new()
     for line in run(root, ["git", "ls-remote", "origin"])?.lines() {
         let tab: u64 = line.find("\t") ?? line.len()
         if tab == line.len() { continue }
         let name: str = line[tab + 1..].clone()
-        // An annotated tag is listed twice; the second line, ending in ^{}, has the commit.
         if name.ends_with("^{}") { name = name[0..name.len() - 3].clone() }
         out.insert(name, line[0..tab].clone())
     }
@@ -31,7 +25,6 @@ pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails {
 
 pub fn ref_sha(refs: Map<str, str>, name: str) -> str { refs.lookup(name) ?? "" }
 
-/// Versions rel has prepared but not tagged: a merged release PR, or a build that failed after one.
 pub fn waiting(w: Workspace, refs: Map<str, str>, only: [str]) -> Vec<Release> needs { std.sys.Fs } fails { Fail } {
     let out: Vec<Release> = []
     for p in w.packages {
@@ -44,7 +37,6 @@ pub fn waiting(w: Workspace, refs: Map<str, str>, only: [str]) -> Vec<Release> n
 
 priv fn folder(base: str, dir: str) -> str { if dir == "" { base.clone() } else { std.path.join(base, dir) } }
 
-/// Copies the artifacts into one folder for the recipes. A pattern that matches nothing is an error.
 priv fn collect_artifacts(cwd: str, patterns: Vec<str>, into: str) needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     try { std.sys.Fs.make_dir_all(into)? } catch { e => fail io_fail(e) }
     if patterns.is_empty() { return }
@@ -58,12 +50,10 @@ done"
     }
 }
 
-/// Commits everything prepared or changed by the build in the checkout at `src`.
 priv fn commit(src: str, changed: [str], message: str) -> str needs { std.sys.Process } fails { Fail } {
     let _ = run(src, ["git", "add", "-u"])?
     for path in changed { let _ = run(src, ["git", "add", "--", path.clone()])? }
     let argv: Vec<str> = ["git"]
-    // A CI machine usually has no git identity.
     if (run(src, ["git", "var", "GIT_COMMITTER_IDENT"]) ?? "") == "" || (run(src, ["git", "var", "GIT_AUTHOR_IDENT"]) ?? "") == "" {
         for a in ["-c", "user.name=rel", "-c", "user.email=rel@localhost"] { argv.push(a.clone()) }
     }
@@ -89,7 +79,6 @@ priv fn variables(r: Release, own: str) -> Vec<str> {
     ]
 }
 
-/// The build half. Nothing here is visible outside `src` and `temp`.
 priv fn build(src: str, own: str, r: Release) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let p: Package = r.package.clone()
     let cwd: str = folder(src, p.dir)
@@ -108,14 +97,12 @@ priv fn build(src: str, own: str, r: Release) needs { std.sys.Fs, std.sys.Proces
     collect_artifacts(cwd, p.artifacts, std.path.join(own, "artifacts"))?
 }
 
-/// Pushes the commit and all tags as one: origin takes every one of them or none.
 priv fn push(root: str, sha: str, releases: [Release], branch: Option<str>) needs { std.sys.Process } fails { Fail } {
     let argv: Vec<str> = ["git", "push", "--atomic", "origin"]
     if branch is .Some(b) { argv.push("$sha:refs/heads/$b") }
     for r in releases { argv.push("$sha:refs/tags/${r.tag}") }
     try { let _ = run(root, argv)? } catch {
         Fail { msg } => {
-            // The push may have landed even though the connection dropped.
             let refs: Map<str, str> = remote_refs(root) ?? Map.new()
             for r in releases {
                 if ref_sha(refs, "refs/tags/${r.tag}") != sha { fail Fail { msg: "nothing was tagged or published. $msg" } }
@@ -129,7 +116,6 @@ priv fn ship_in(w: Workspace, src: str, temp: str, releases: [Release], mode: Mo
     for i in 0..releases.len() {
         let r: Release = releases[i].clone()
         if mode is .Retry {
-            // Build the tag the way it was built then; publish with today's recipes, which may be fixed.
             let then: Package = parse_package(r.package.dir, read(at(src, r.package.dir, ".rel.yml"))?, load_config(src)?)?
             then.publish = r.package.publish.clone()
             r.package = then
@@ -143,7 +129,6 @@ priv fn ship_in(w: Workspace, src: str, temp: str, releases: [Release], mode: Mo
         for r in releases { say("tagged ${r.tag}") }
     }
 
-    // Recipes come from the same commit, except in a retry, where a broken one must be fixable.
     let from: str = if mode is .Retry { w.base.clone() } else { src.clone() }
     for i in 0..releases.len() {
         let r: Release = releases[i].clone()
@@ -160,7 +145,6 @@ priv fn ship_in(w: Workspace, src: str, temp: str, releases: [Release], mode: Mo
     sha
 }
 
-/// Runs `work` steps in a throwaway checkout of `start`, so the user's own files are never touched.
 priv fn open_checkout(root: str, start: str) -> str needs { std.sys.Env, std.sys.Process } fails { Fail } {
     let temp: str = run(root, ["mktemp", "-d", "${std.sys.Env.var("TMPDIR") ?? "/tmp"}/rel.XXXXXX"])?
     let _ = run(root, ["git", "worktree", "add", "--detach", std.path.join(temp, "src"), start.clone()])?
@@ -172,7 +156,6 @@ priv fn close_checkout(root: str, temp: str) needs { std.sys.Fs, std.sys.Process
     let _ = std.sys.Fs.remove_tree(temp) ?? ()
 }
 
-/// Ships `releases` from the commit `start` and returns the released commit.
 pub fn ship(w: Workspace, releases: [Release], start: str, mode: Mode, branch: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
     for r in releases {
         for name in r.package.publish { check_recipe(w.base, name)? }
@@ -199,7 +182,6 @@ priv fn pr_body(releases: [Release]) -> str {
     out
 }
 
-/// Puts the plan on its own branch and has the `pr` recipe open or update the pull request.
 priv fn open_pr(w: Workspace, releases: [Release], recipe: str, head: str, base: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
     check_recipe(w.base, recipe)?
     let temp: str = open_checkout(w.base, head)?
@@ -207,7 +189,6 @@ priv fn open_pr(w: Workspace, releases: [Release], recipe: str, head: str, base:
     let result: Result<(), Fail> = try {
         let changed: Vec<str> = prepare(src, releases, w.notes)?
         let sha: str = commit(src, changed, title(releases))?
-        // The branch belongs to rel, and is always the newest commit plus one.
         let _ = run(w.base, ["git", "push", "origin", "+$sha:refs/heads/$PR_BRANCH"])?
         let body: str = std.path.join(temp, "body.md")
         write(body, pr_body(releases))?
@@ -219,13 +200,11 @@ priv fn open_pr(w: Workspace, releases: [Release], recipe: str, head: str, base:
     result?
 }
 
-/// What CI runs on every push: ship what's prepared, then keep the release PR up to date.
 pub fn ci(w: Workspace, branch: str, head: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let refs: Map<str, str> = remote_refs(w.base)?
     let ready: Vec<Release> = waiting(w, refs, [])?
     if !ready.is_empty() { let _ = ship(w, ready, head, .Tag, branch)? }
 
-    // Tags already on this very commit mean an earlier run got that far, so this is a re-run.
     let again: Vec<Release> = []
     if !run(w.base, ["git", "log", "-1", "--format=%B", head.clone()])?.contains("\n$LOCAL") {
         for p in w.packages {

@@ -1,7 +1,3 @@
-"""Drives the built program against a local git remote and stand-ins for gh and npm.
-
-Usage: python3 test/e2e.py ./rel      (needs git, jq and node)
-"""
 import json, os, shutil, subprocess, sys, tempfile
 
 REL = os.path.abspath(sys.argv[1])
@@ -12,8 +8,6 @@ BUILD = "build: mkdir -p dist && echo $REL_VERSION > dist/$REL_PACKAGE.txt\narti
 
 
 class Repo:
-    """Two packages, api and web, that share one config."""
-
     def __init__(s, config=CONFIG, extra=BUILD, version="1.0.0"):
         s.t = tempfile.mkdtemp()
         s.remote, s.w, s.tmp = s.t + "/remote.git", s.t + "/work", s.t + "/tmp"
