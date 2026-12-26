@@ -12,3 +12,16 @@ test "the changelog keeps old entries and remembers what rel prepared" {
     assert prepared_version(two) == "1.1.0"
     assert prepared_version("# api\n\n## 1.2.3\n\nwritten by hand\n") == ""
 }
+
+priv fn rendered(text: str) -> str {
+    let out = changelog_text([Item { kind: .Fix, text: text.clone(), link: "[#1](u)" }])
+    out["### Fixes\n\n".len()..].trim().clone()
+}
+
+test "a link follows the text of a note without breaking its Markdown" {
+    assert rendered("Fix login") == "- Fix login ([#1](u))"
+    assert rendered("Fix login\n\nIt failed.") == "- Fix login\n\n  It failed. ([#1](u))"
+    for last in ["```", "- one", "1. one", "| a |", "> quote", "[a]: https://x"] {
+        assert rendered("Fix login\n\n$last") == "- Fix login\n\n  $last\n\n  ([#1](u))"
+    }
+}

@@ -1,0 +1,22 @@
+namespace rel
+
+test "links go to the GitHub repository of origin" {
+    for remote in ["https://github.com/me/api", "https://user:secret@github.com/me/api.git", "git@github.com:me/api.git", "ssh://git@ssh.github.com:443/me/api.git"] {
+        assert repository_url(remote) == Option.Some("https://github.com/me/api")
+    }
+    assert repository_url("git@acme.ghe.com:me/api.git") == Option.Some("https://acme.ghe.com/me/api")
+    for remote in ["", "../remote.git", "/tmp/a:b", "https://gitlab.com/me/api", "https://github.com/me", "https://github.com/me/api/x", "https://github.com/me/a)b", "http://github.com/me/api"] {
+        assert repository_url(remote).is_none()
+    }
+}
+
+priv fn link(subject: str) -> str { source_link("https://github.com/me/api", "0123456789abcdef", subject) }
+
+test "a note links to its pull request or its commit" {
+    assert link("Fix login (#12)") == "[#12](https://github.com/me/api/pull/12)"
+    assert link("Revert \"Fix (#12)\" (#13)") == "[#13](https://github.com/me/api/pull/13)"
+    assert link("Merge pull request #7 from me/fix") == "[#7](https://github.com/me/api/pull/7)"
+    for subject in ["Fix login", "Fix (#12) again", "See (#x)"] {
+        assert link(subject) == "[0123456](https://github.com/me/api/commit/0123456789abcdef)"
+    }
+}

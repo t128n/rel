@@ -1,6 +1,6 @@
 namespace rel
 
-pub struct Release { package: Package, version: str, tag: str, items: Vec<Item> }
+pub struct Release { package: Package, version: str, tag: str, items: Vec<Item>, since: str = "" }
 
 pub fn next_release(p: Package, notes: [Note]) -> Option<Release> fails { Fail } {
     let items = items_for(p.name, notes)
@@ -9,18 +9,33 @@ pub fn next_release(p: Package, notes: [Note]) -> Option<Release> fails { Fail }
     Option.Some(Release { tag: p.tag(version), version, items, package: p.clone() })
 }
 
-pub fn plan(w: Workspace, only: Vec<str>) -> Vec<Release> fails { Fail } {
+pub fn plan(w: Workspace, only: Vec<str>, refs: Map<str, str>) -> Vec<Release> fails { Fail } {
     let out: Vec<Release> = []
     for p in w.packages {
         if !picked(p.name, only) { continue }
-        if next_release(p, w.notes)? is .Some(r) { out.push(r) }
+        if next_release(p, w.notes)? is .Some(r) {
+            let last = p.tag(p.version)
+            if ref_sha(refs, "refs/tags/$last") != "" { r.since = last }
+            out.push(r)
+        }
     }
     out
 }
 
 pub fn picked(name: str, only: Vec<str>) -> bool { only.is_empty() || only.contains(name) }
 
-pub fn prepare(base: str, releases: [Release], notes: [Note]) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
+pub fn compare(r: Release, repository: Option<str>, to: str) -> str {
+    if repository is .Some(url) { if r.since != "" { return compare_url(url, r.since, to) } }
+    ""
+}
+
+priv fn entry(r: Release, repository: Option<str>) -> str {
+    let url = compare(r, repository, r.tag)
+    let text = changelog_text(r.items)
+    if url == "" { text } else { "$text[Compare with ${r.package.version}]($url)\n\n" }
+}
+
+pub fn prepare(base: str, releases: [Release], notes: [Note], repository: Option<str>) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
     let paths: Vec<str> = []
     let texts: Vec<str> = []
     let names: Set<str> = Set.new()
@@ -36,7 +51,7 @@ pub fn prepare(base: str, releases: [Release], notes: [Note]) -> Vec<str> needs 
             paths.push(path)
         }
         paths.push(at(base, p.dir, "CHANGELOG.md"))
-        texts.push(add_to_changelog(read_changelog(base, p.dir)?, p.name, r.version, changelog_text(r.items)))
+        texts.push(add_to_changelog(read_changelog(base, p.dir)?, p.name, r.version, entry(r, repository)))
     }
     for i in 0..paths.len() { write(paths[i], texts[i])? }
     for n in notes {

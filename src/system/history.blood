@@ -1,0 +1,20 @@
+namespace rel
+
+priv fn note_link(base: str, repository: str, file: str) -> str needs { std.sys.Process } {
+    let made = run(base, ["git", "log", "-1", "--first-parent", "-m", "--no-patch", "--no-renames", "--diff-filter=A", "--format=%H %s", "HEAD", "--", file.clone()]) ?? ""
+    let cut = made.find(" ") ?? made.len()
+    if cut < 7 { "" } else { source_link(repository, made[0..cut], made[cut..].trim()) }
+}
+
+pub fn with_links(w: Workspace) -> Workspace needs { std.sys.Process, std.sys.Stdio } {
+    let out = w.clone()
+    out.repository = if w.config.repository is .Some(url) { Option.Some(url.clone()) } else { repository_url(run(w.base, ["git", "config", "--get", "remote.origin.url"]) ?? "") }
+    let .Some(url) = out.repository.clone() else { return out }
+    if w.notes.is_empty() { return out }
+    if (run(w.base, ["git", "rev-parse", "--is-shallow-repository"]) ?? "") != "false" {
+        say("this is a shallow clone, so the release notes won't link to pull requests; use a full clone, for example with `fetch-depth: 0`")
+        return out
+    }
+    for i in 0..out.notes.len() { out.notes[i].link = note_link(w.base, url, w.notes[i].file) }
+    out
+}

@@ -2,6 +2,27 @@ namespace rel
 
 priv const MARK: str = "<!-- rel "
 
+priv fn is_prose(line: str) -> bool {
+    if line == "" || line.starts_with(" ") || line.starts_with("\t") { return false }
+    for mark in ["```", "~~~", "|", ">", "#", "<", "- ", "* ", "+ ", "---", "==="] { if line.starts_with(mark) { return false } }
+    if line.starts_with("[") && line.contains("]:") { return false }
+    let i = 0
+    while i < line.len() && line.byte(i) >= '0' && line.byte(i) <= '9' { i += 1 }
+    i == 0 || !(line[i..].starts_with(". ") || line[i..].starts_with(") "))
+}
+
+priv fn item_text(i: Item) -> str {
+    let out = ""
+    let last = ""
+    for line in i.text.lines() {
+        if out != "" { out.push("\n") }
+        if line.trim() != "" { out.push(if out == "" { line } else { "  $line" }) }
+        last = line.clone()
+    }
+    if i.link == "" { return out }
+    if is_prose(last) { "$out (${i.link})" } else { "$out\n\n  (${i.link})" }
+}
+
 priv fn push_section(mut out: str, title: str, kind: Kind, items: [Item]) {
     let open = false
     for n in items {
@@ -10,7 +31,7 @@ priv fn push_section(mut out: str, title: str, kind: Kind, items: [Item]) {
             out.push("### $title\n\n")
             open = true
         }
-        out.push("- ${n.text.replace("\n", "\n  ")}\n")
+        out.push("- ${item_text(n)}\n")
     }
     if open { out.push("\n") }
 }

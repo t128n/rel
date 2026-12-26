@@ -16,6 +16,7 @@ pub struct Config {
     artifacts: Vec<str> = [],
     publish: Vec<str> = [],
     pr: Option<str> = .None,
+    repository: Option<str> = .None,
 }
 
 pub fn Package.tag(p: Package, version: str) -> str { "${p.tag_prefix}$version" }
@@ -61,12 +62,19 @@ priv fn list_or(doc: yaml.Doc, root: yaml.NodeId, key: str, shared: Vec<str>) ->
 pub fn parse_config(raw: str) -> Config fails { Fail } {
     let where = ".rel/config.yml"
     let doc = yaml_doc(where, raw)?
-    let root = root_of(where, raw, doc, ["build", "artifacts", "publish", "pr"])?
+    let root = root_of(where, raw, doc, ["build", "artifacts", "publish", "pr", "repository"])?
+    let repository = yaml_text(doc, root, "repository")
+    if repository is .Some(url) {
+        if !url.starts_with("https://") || url.ends_with("/") || url.contains(" ") || url.contains(")") {
+            fail Fail { msg: "`repository` in $where should look like https://github.example.com/me/project" }
+        }
+    }
     Config {
         build: yaml_list(doc, root, "build"),
         artifacts: yaml_list(doc, root, "artifacts"),
         publish: yaml_list(doc, root, "publish"),
         pr: yaml_text(doc, root, "pr"),
+        repository,
     }
 }
 

@@ -4,9 +4,9 @@ namespace rel
 
 @derive(Eq, Show) pub struct Entry { package: str, kind: Kind }
 
-pub struct Note { file: str, entries: Vec<Entry>, text: str }
+pub struct Note { file: str, entries: Vec<Entry>, text: str, link: str = "" }
 
-pub struct Item { kind: Kind, text: str }
+pub struct Item { kind: Kind, text: str, link: str = "" }
 
 pub fn Kind.word(k: Kind) -> str {
     match k { .Fix => "fix", .Feature => "feature", .Breaking => "breaking" }
@@ -60,7 +60,7 @@ pub fn format_note(entries: [Entry], text: str) -> str {
 pub fn items_for(package: str, notes: [Note]) -> Vec<Item> {
     let out: Vec<Item> = []
     for n in notes {
-        for e in n.entries { if e.package == package { out.push(Item { kind: e.kind, text: n.text.clone() }) } }
+        for e in n.entries { if e.package == package { out.push(Item { kind: e.kind, text: n.text.clone(), link: n.link.clone() }) } }
     }
     out
 }

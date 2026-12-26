@@ -79,7 +79,8 @@ priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, cons
     for p in w.packages {
         if picked(p.name, only) && stage(w, p, refs)? is .Prepared { merged.push(release_at(p, p.version)) }
     }
-    let pending = plan(w, only)?
+    let linked = with_links(w)
+    let pending = plan(linked, only, refs)?
     if !merged.is_empty() {
         show(merged, false)
         if !decided(consent)? { return }
@@ -92,7 +93,7 @@ priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, cons
     for r in pending { if ref_sha(refs, "refs/tags/${r.tag}") != "" { fail Fail { msg: "tag ${r.tag} already exists" } } }
     show(pending, false)
     if !decided(consent)? { return }
-    let sha = ship(w.base, head, pending, .Pending { notes: w.notes.clone(), branch })?
+    let sha = ship(w.base, head, pending, .Pending { notes: w.notes.clone(), branch, repository: linked.repository.clone() })?
     try {
         let _ = run(w.base, ["git", "fetch", "--tags", "origin"])?
         let _ = run(w.base, ["git", "merge", "--ff-only", sha])?

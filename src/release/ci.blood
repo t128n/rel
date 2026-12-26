@@ -2,33 +2,40 @@ namespace rel
 
 priv const PR_BRANCH: str = "rel/release"
 
-priv fn pr_body(releases: [Release]) -> str {
-    let out = "Merging this releases:\n\n"
+pub fn pr_body(releases: [Release], repository: Option<str>, base: str, head: str) -> str {
+    let what = if releases.len() == 1 { "**${releases[0].package.name} ${releases[0].version}**" } else { "${releases.len()} packages" }
+    let out = "Merge this pull request to release $what.\n\n| Package | From | To |\n|---|---|---|\n"
     for r in releases {
-        out.push("## ${r.package.name} ${r.package.version} -> ${r.version}\n\n${changelog_text(r.items)}")
-        if out.len() > 50000 {
-            out.push("\nThe rest is in the changelogs.\n\n")
-            break
-        }
+        let url = compare(r, repository, head)
+        let to = if url == "" { r.version.clone() } else { "[${r.version}]($url)" }
+        out.push("| ${r.package.name} | ${r.package.version} | $to |\n")
     }
-    out.push("---\n\nrel rewrites this branch whenever new notes land, so edit the notes instead of this pull request.\n")
+    out.push("\n")
+    for r in releases {
+        let text = changelog_text(r.items)
+        out.push("## ${r.package.name} ${r.version}\n\n")
+        if out.len() + text.len() > 50000 { text = "This entry is too long to show here. See `${if r.package.dir == "" { "" } else { "${r.package.dir}/" }}CHANGELOG.md` in this pull request.\n\n" }
+        out.push(text)
+    }
+    let notes = if repository is .Some(url) { "[`.rel`]($url/tree/$base/.rel)" } else { "`.rel`" }
+    out.push("---\n\nTo change an entry, edit its note in $notes on `$base`. rel then updates this pull request. Don't commit to this branch, because rel overwrites it.\n")
     out
 }
 
-priv fn prepare_pr(c: Checkout, w: Workspace, releases: [Release], recipe: str, base: str) needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+priv fn prepare_pr(c: Checkout, w: Workspace, releases: [Release], recipe: str, base: str, head: str) needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let script = recipe_path(c.src, c.temp, recipe)?
-    let changed = prepare(c.src, releases, w.notes)?
+    let changed = prepare(c.src, releases, w.notes, w.repository)?
     let made = commit(c.src, changed, title(releases))?
     let _ = run(c.root, ["git", "push", "origin", "+$made:refs/heads/$PR_BRANCH"])?
     let body = std.path.join(c.temp, "body.md")
-    write(body, pr_body(releases))?
+    write(body, pr_body(releases, w.repository, base, head))?
     let vars: Vec<str> = ["REL_BRANCH=$PR_BRANCH", "REL_BASE=$base", "REL_TITLE=${title(releases)}", "REL_BODY=$body"]
     if !run_shown(c.src, vars, ["sh", script])? { fail Fail { msg: "`$recipe` couldn't open the release PR" } }
 }
 
 priv fn open_pr(w: Workspace, releases: [Release], recipe: str, head: str, base: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Fail } {
     let c = open_checkout(w.base, head)?
-    let result = try { prepare_pr(c, w, releases, recipe, base)? }
+    let result = try { prepare_pr(c, w, releases, recipe, base, head)? }
     c.close()
     result?
 }
@@ -50,8 +57,7 @@ pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sy
     if !merged.is_empty() { let _ = ship(w.base, head, merged, .Prepared)? }
     if !unfinished.is_empty() { let _ = ship(w.base, head, unfinished, .Tagged)? }
 
-    let next = plan(w, [])?
-    if next.is_empty() {
+    if w.notes.is_empty() {
         say("no notes pending")
         return
     }
@@ -60,5 +66,6 @@ pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sy
         return
     }
     let .Some(recipe) = w.config.pr else { fail Fail { msg: "notes are pending; set `pr` in .rel/config.yml to get a release PR" } }
-    open_pr(w, next, recipe, head, branch)?
+    let linked = with_links(w)
+    open_pr(linked, plan(linked, [], refs)?, recipe, head, branch)?
 }

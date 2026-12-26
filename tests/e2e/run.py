@@ -105,6 +105,27 @@ def the_pull_request_workflow_ends_in_the_same_release():
 
 
 @case
+def notes_link_to_their_pull_request_and_the_last_release():
+    r = Repo(); url = "https://github.com/me/shop"
+    r.env.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_1=f"url.{r.remote}.insteadOf", GIT_CONFIG_VALUE_1=url)
+    r.git("remote", "set-url", "origin", url); r.git("tag", "api@1.0.0"); r.git("push", "-q", "origin", "api@1.0.0")
+    r.rel("add", "-p", "api", "Fix login"); r.git("add", "-A"); r.git("commit", "-qm", "Fix login (#3)")
+    r.git("switch", "-qc", "topic"); r.rel("add", "-p", "api", "Fix logout"); r.git("commit", "-qm", "wip"); r.git("switch", "-q", "main")
+    r.git("merge", "-q", "--no-ff", "-m", "Merge pull request #4 from me/topic", "topic")
+    note = ".rel/api-fix-login.md"; r.write(note, r.read(note).replace("Fix login", "Fix the login")); r.git("commit", "-qam", "Reword (#5)")
+    r.rel("add", "-p", "web", "Fix menu"); r.push(); sha = r.git("rev-parse", "HEAD")
+    r.rel("ci"); body = r.outside()["pulls"][0]["body"]
+    assert f"- Fix the login ([#3]({url}/pull/3))\n- Fix logout ([#4]({url}/pull/4))\n" in body and f"- Fix menu ([{sha[:7]}]({url}/commit/{sha}))" in body, body
+    assert f"| api | 1.0.0 | [1.0.1]({url}/compare/api@1.0.0...{sha}) |\n| web | 1.0.0 | 1.0.1 |" in body, body
+    shallow = r.t + "/shallow"; subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + r.remote, shallow], check=True, env=r.env)
+    subprocess.run(["git", "-C", shallow, "remote", "set-url", "origin", url], check=True, env=r.env)
+    said = subprocess.run([REL, "ci"], cwd=shallow, env=r.env, capture_output=True, text=True); assert said.returncode == 0 and "fetch-depth: 0" in said.stderr, said
+    assert "/pull/" not in r.outside()["pulls"][0]["body"]
+    r.rel("release", "--yes"); end = f"[Compare with 1.0.0]({url}/compare/api@1.0.0...api@1.0.1)"
+    assert r.releases()["api@1.0.1"]["body"].strip().endswith(end) and end in r.read("api/CHANGELOG.md") and "/pull/3" in r.releases()["api@1.0.1"]["body"]
+
+
+@case
 def one_package_can_go_alone_and_a_shared_note_waits_for_the_other():
     r = Repo()
     r.rel("add", "-p", "api", "-p", "web", "Fix login"); r.push(); r.rel("release", "api", "--yes")
