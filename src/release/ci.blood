@@ -3,7 +3,7 @@ namespace rel
 priv const PR_BRANCH: str = "rel/release"
 
 priv fn pr_body(releases: [Release]) -> str {
-    let out: str = "Merging this releases:\n\n"
+    let out = "Merging this releases:\n\n"
     for r in releases {
         out.push("## ${r.package.name} ${r.package.version} -> ${r.version}\n\n${changelog_text(r.items)}")
         if out.len() > 50000 {
@@ -16,28 +16,28 @@ priv fn pr_body(releases: [Release]) -> str {
 }
 
 priv fn prepare_pr(c: Checkout, w: Workspace, releases: [Release], recipe: str, base: str) needs { std.sys.Fs, std.sys.Process } fails { Fail } {
-    let script: str = recipe_path(c.src, c.temp, recipe)?
-    let changed: Vec<str> = prepare(c.src, releases, w.notes)?
-    let made: str = commit(c.src, changed, title(releases))?
+    let script = recipe_path(c.src, c.temp, recipe)?
+    let changed = prepare(c.src, releases, w.notes)?
+    let made = commit(c.src, changed, title(releases))?
     let _ = run(c.root, ["git", "push", "origin", "+$made:refs/heads/$PR_BRANCH"])?
-    let body: str = std.path.join(c.temp, "body.md")
+    let body = std.path.join(c.temp, "body.md")
     write(body, pr_body(releases))?
     let vars: Vec<str> = ["REL_BRANCH=$PR_BRANCH", "REL_BASE=$base", "REL_TITLE=${title(releases)}", "REL_BODY=$body"]
     if !run_shown(c.src, vars, ["sh", script])? { fail Fail { msg: "`$recipe` couldn't open the release PR" } }
 }
 
 priv fn open_pr(w: Workspace, releases: [Release], recipe: str, head: str, base: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Fail } {
-    let c: Checkout = open_checkout(w.base, head)?
-    let result: Result<(), Fail> = try { prepare_pr(c, w, releases, recipe, base)? }
+    let c = open_checkout(w.base, head)?
+    let result = try { prepare_pr(c, w, releases, recipe, base)? }
     c.close()
     result?
 }
 
 pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
-    let branch: str = current_branch(w.base)?
-    let head: str = head_commit(w.base)?
-    let refs: Map<str, str> = remote_refs(w.base)?
-    let local: bool = run(w.base, ["git", "log", "-1", "--format=%B", head.clone()])?.contains("\n$LOCAL")
+    let branch = current_branch(w.base)?
+    let head = head_commit(w.base)?
+    let refs = remote_refs(w.base)?
+    let local = run(w.base, ["git", "log", "-1", "--format=%B", head.clone()])?.contains("\n$LOCAL")
     let merged: Vec<Release> = []
     let unfinished: Vec<Release> = []
     for p in w.packages {
@@ -50,7 +50,7 @@ pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sy
     if !merged.is_empty() { let _ = ship(w.base, head, merged, .Prepared)? }
     if !unfinished.is_empty() { let _ = ship(w.base, head, unfinished, .Tagged)? }
 
-    let next: Vec<Release> = plan(w, [])?
+    let next = plan(w, [])?
     if next.is_empty() {
         say("no notes pending")
         return

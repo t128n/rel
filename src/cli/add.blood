@@ -3,11 +3,11 @@ namespace rel
 priv fn trim_slash(s: str) -> str { if s.ends_with("/") { s[0..s.len() - 1].clone() } else { s.clone() } }
 
 priv fn nearest(root: str, from: str) -> Option<str> needs { std.sys.Fs } {
-    let dir: str = from.clone()
+    let dir = from.clone()
     loop {
         if exists(at(root, dir, ".rel.yml")) { return .Some(dir) }
         if dir == "" { return .None }
-        let cut: u64 = dir.len()
+        let cut = dir.len()
         while cut > 0 && dir.byte(cut - 1) != '/' { cut -= 1 }
         dir = if cut == 0 { "" } else { dir[0..cut - 1].clone() }
     }
@@ -15,15 +15,15 @@ priv fn nearest(root: str, from: str) -> Option<str> needs { std.sys.Fs } {
 
 priv fn starting_version(root: str, prefix: str) -> str needs { std.sys.Process } {
     for tag in (run(root, ["git", "tag", "--list", "$prefix*", "--sort=-v:refname"]) ?? "").lines() {
-        let v: str = tag[prefix.len()..].clone()
-        let parsed: semver.Version = semver.Version.parse(v) ?? semver.Version.new(0, 0, 0)
+        let v = tag[prefix.len()..].clone()
+        let parsed = semver.Version.parse(v) ?? semver.Version.new(0, 0, 0)
         if !parsed.is_prerelease() && parsed.to_str() == v { return v }
     }
     "0.0.0"
 }
 
 priv fn note_dirs(packages: Vec<str>, repo: git.Repo) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
-    let here: str = trim_slash(repo.prefix)
+    let here = trim_slash(repo.prefix)
     if packages.is_empty() {
         if nearest(repo.root, here) is .Some(dir) { return [dir] }
         if package_dirs(repo.root)?.is_empty() { return [here] }
@@ -31,8 +31,8 @@ priv fn note_dirs(packages: Vec<str>, repo: git.Repo) -> Vec<str> needs { std.sy
     }
     let dirs: Vec<str> = []
     for word in packages {
-        let dir: str = ""
-        let found: bool = false
+        let dir = ""
+        let found = false
         for p in load_workspace(repo.root)?.packages {
             if p.name == word {
                 dir = p.dir.clone()
@@ -41,7 +41,7 @@ priv fn note_dirs(packages: Vec<str>, repo: git.Repo) -> Vec<str> needs { std.sy
         }
         if !found {
             if !exists(std.path.join(word, ".")) { fail Fail { msg: "there's no package or folder called $word" } }
-            let other: git.Repo = open_repo(word)?
+            let other = open_repo(word)?
             if other.root != repo.root { fail Fail { msg: "$word is in another repository" } }
             dir = trim_slash(other.prefix)
         }
@@ -51,32 +51,32 @@ priv fn note_dirs(packages: Vec<str>, repo: git.Repo) -> Vec<str> needs { std.sy
 }
 
 pub fn add(text: str, kind: Kind, packages: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
-    let repo: git.Repo = open_repo(".")?
-    let root: str = repo.root.clone()
+    let repo = open_repo(".")?
+    let root = repo.root.clone()
     let staged: Vec<str> = []
     let entries: Vec<Entry> = []
     for dir in note_dirs(packages, repo)? {
-        let path: str = at(root, dir, ".rel.yml")
+        let path = at(root, dir, ".rel.yml")
         if !exists(path) {
-            let prefix: str = if dir == "" { "v" } else { "${leaf(dir)}@" }
-            let version: str = starting_version(root, prefix)
+            let prefix = if dir == "" { "v" } else { "${leaf(dir)}@" }
+            let version = starting_version(root, prefix)
             write(path, if dir == "" { "name: ${leaf(root)}\nversion: $version\n" } else { "version: $version\n" })?
             say("made ${if dir == "" { "" } else { "$dir/" }}.rel.yml, starting from $version")
         }
-        let p: Package = parse_package(dir, read(path)?, load_config(root)?)?
+        let p = parse_package(dir, read(path)?, load_config(root)?)?
         entries.push(Entry { package: p.name.clone(), kind })
         staged.push(path)
     }
-    let folder: str = std.path.join(root, ".rel")
+    let folder = std.path.join(root, ".rel")
     make_dir(folder)?
-    let base: str = slug("${entries[0].package} $text")
-    let name: str = "$base.md"
+    let base = slug("${entries[0].package} $text")
+    let name = "$base.md"
     let n: u64 = 2
     while exists(std.path.join(folder, name)) {
         name = "$base-$n.md"
         n += 1
     }
-    let path: str = std.path.join(folder, name)
+    let path = std.path.join(folder, name)
     write(path, format_note(entries, text))?
     staged.push(path)
     for s in staged { let _ = run(root, ["git", "add", "--", s.clone()])? }

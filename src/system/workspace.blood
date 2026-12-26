@@ -3,7 +3,7 @@ namespace rel
 pub struct Workspace { base: str, config: Config, packages: Vec<Package>, notes: Vec<Note> }
 
 pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
-    let paths: Vec<str> = try { git.index.tracked_under(root, git.index.Options.default())? } catch {
+    let paths = try { git.index.tracked_under(root, git.index.Options.default())? } catch {
         _ => run(root, ["git", "ls-files", "--", ".rel.yml", "**/.rel.yml"])?.lines(),
     }
     let dirs: Vec<str> = []
@@ -14,12 +14,12 @@ pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process }
 }
 
 pub fn load_config(base: str) -> Config needs { std.sys.Fs } fails { Fail } {
-    let path: str = std.path.join(base, ".rel/config.yml")
+    let path = std.path.join(base, ".rel/config.yml")
     if exists(path) { parse_config(read(path)?)? } else { Config {} }
 }
 
 priv fn load_notes(base: str) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
-    let folder: str = std.path.join(base, ".rel")
+    let folder = std.path.join(base, ".rel")
     if !exists(folder) { return [] }
     let names: Vec<str> = []
     let files = try { std.sys.Fs.list(folder)? } catch { e => fail io_fail(e) }
@@ -31,19 +31,19 @@ priv fn load_notes(base: str) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
 }
 
 pub fn load_workspace(base: str) -> Workspace needs { std.sys.Fs, std.sys.Process } fails { Fail } {
-    let config: Config = load_config(base)?
+    let config = load_config(base)?
     let packages: Vec<Package> = []
     let names: Set<str> = Set.new()
     let tags: Set<str> = Set.new()
     for dir in package_dirs(base)? {
-        let path: str = at(base, dir, ".rel.yml")
+        let path = at(base, dir, ".rel.yml")
         if !exists(path) { continue }
-        let p: Package = parse_package(dir, read(path)?, config)?
+        let p = parse_package(dir, read(path)?, config)?
         if !names.insert(p.name.clone()) { fail Fail { msg: "two packages are called `${p.name}`; set `name:` in one .rel.yml" } }
         if !tags.insert(p.tag_prefix.clone()) { fail Fail { msg: "two packages use the tag prefix `${p.tag_prefix}`; set `tag:` in one .rel.yml" } }
         packages.push(p)
     }
-    let notes: Vec<Note> = load_notes(base)?
+    let notes = load_notes(base)?
     for n in notes {
         for e in n.entries {
             if !names.contains(e.package) { fail Fail { msg: "${n.file} is about `${e.package}`, but there's no package with that name" } }
@@ -53,6 +53,6 @@ pub fn load_workspace(base: str) -> Workspace needs { std.sys.Fs, std.sys.Proces
 }
 
 pub fn read_changelog(base: str, dir: str) -> str needs { std.sys.Fs } fails { Fail } {
-    let path: str = at(base, dir, "CHANGELOG.md")
+    let path = at(base, dir, "CHANGELOG.md")
     if exists(path) { read(path)? } else { "" }
 }

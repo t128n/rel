@@ -187,6 +187,13 @@ def unfinished_work_is_neither_released_nor_touched():
 
 
 @case
+def a_branch_that_cannot_be_updated_is_explained():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.write("api/CHANGELOG.md", "mine")
+    said = r.rel("release", "--yes"); assert "run `git pull`" in said and "api/CHANGELOG.md" in said, said
+    assert r.read("api/CHANGELOG.md") == "mine" and "api@1.0.1" in r.refs()
+
+
+@case
 def the_first_note_makes_the_package():
     r = Repo(config=None); shutil.rmtree(r.w + "/api"); shutil.rmtree(r.w + "/web"); r.push(); r.git("tag", "v0.4.1")
     r.rel("add", "-f", "Start"); assert r.read(".rel.yml") == "name: work\nversion: 0.4.1\n" and "0.4.1 -> 0.5.0" in r.rel()

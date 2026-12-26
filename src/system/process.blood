@@ -1,7 +1,7 @@
 namespace rel
 
 priv fn command(cwd: str, argv: Vec<str>) -> std.sys.Command {
-    let cmd: std.sys.Command = std.sys.command(argv[0])
+    let cmd = std.sys.command(argv[0])
     for i in 1..argv.len() { std.sys.arg(mut cmd, argv[i]) }
     std.sys.in_dir(mut cmd, cwd)
     cmd
@@ -12,9 +12,9 @@ priv fn execute(cmd: std.sys.Command, program: str) -> std.sys.Output needs { st
 }
 
 pub fn run(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process } fails { Fail } {
-    let out: std.sys.Output = execute(command(cwd, argv), argv[0])?
+    let out = execute(command(cwd, argv), argv[0])?
     if !(out.status is .Code(0)) {
-        let what: str = if argv.len() > 1 { "${argv[0]} ${argv[1]}" } else { argv[0].clone() }
+        let what = if argv.len() > 1 { "${argv[0]} ${argv[1]}" } else { argv[0].clone() }
         fail Fail { msg: "`$what` failed: ${out.stderr.trim()}" }
     }
     out.stdout.trim().clone()
@@ -24,7 +24,7 @@ pub fn run_shown(cwd: str, vars: Vec<str>, argv: Vec<str>) -> bool needs { std.s
     let all: Vec<str> = ["env"]
     for v in vars { all.push(v.clone()) }
     for a in argv { all.push(a.clone()) }
-    let cmd: std.sys.Command = command(cwd, all)
+    let cmd = command(cwd, all)
     cmd.stdout = .Inherit
     cmd.stderr = .Inherit
     execute(cmd, "env")?.status is .Code(0)

@@ -6,7 +6,7 @@ priv fn io_fail(e: std.sys.IoError) -> Fail { Fail { msg: "${e.path}: ${e.kind.m
 
 pub fn read(path: str) -> str needs { std.sys.Fs } fails { Fail } {
     try { std.sys.Fs.read_text(path)? } catch {
-        std.sys.IoError { path, kind } => fail io_fail(std.sys.IoError { path, kind }),
+        std.sys.IoError { path: at, kind } => fail io_fail(std.sys.IoError { path: at, kind }),
         _ => fail Fail { msg: "$path is not UTF-8 text" },
     }
 }
@@ -30,7 +30,7 @@ pub fn folder(base: str, dir: str) -> str { if dir == "" { base.clone() } else {
 pub fn at(base: str, dir: str, file: str) -> str { std.path.join(folder(base, dir), file) }
 
 pub fn leaf(path: str) -> str {
-    let cut: u64 = path.len()
+    let cut = path.len()
     while cut > 0 && path.byte(cut - 1) != '/' { cut -= 1 }
     path[cut..].clone()
 }

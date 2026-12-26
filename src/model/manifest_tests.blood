@@ -1,0 +1,14 @@
+namespace rel
+
+test "a package's own list replaces the shared one" {
+    let shared = parse_config("publish: [github, npm]\nbuild: make\n")?
+    assert parse_package("libs/api", "version: 1.0.0\n", shared)?.publish == ["github", "npm"]
+    assert parse_package("libs/api", "version: 1.0.0\npublish: npm\n", shared)?.publish == ["npm"]
+    assert parse_package("libs/api", "version: 1.0.0\npublish: []\n", shared)?.publish.is_empty()
+    assert parse_package("libs/api", "version: 1.0.0\n", shared)?.tag("1.0.0") == "api@1.0.0"
+}
+
+test "a misspelled setting is refused" {
+    let refused = try { let _ = parse_package("api", "version: 1.0.0\nartifact: x\n", Config {})?; false } catch { Fail { .. } => true }
+    assert refused
+}

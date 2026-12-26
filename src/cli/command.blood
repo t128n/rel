@@ -20,11 +20,11 @@ priv struct Words {
 }
 
 priv fn parse_words(argv: [str]) -> Words fails { Fail } {
-    let a: Words = Words {}
-    let i: u64 = 0
-    let plain: bool = false
+    let a = Words {}
+    let i = 0
+    let plain = false
     while i < argv.len() {
-        let w: str = argv[i].clone()
+        let w = argv[i].clone()
         i += 1
         if plain || !w.starts_with("-") {
             if a.command == "" { a.command = w } else { a.words.push(w) }
@@ -46,19 +46,19 @@ priv fn parse_words(argv: [str]) -> Words fails { Fail } {
         }
         else { fail Fail { msg: "unknown option $w; see `rel --help`" } }
     }
-    let adds: bool = a.kind.is_some() || !a.packages.is_empty()
+    let adds = a.kind.is_some() || !a.packages.is_empty()
     if adds && a.command != "add" && a.command != "help" { fail Fail { msg: "-f, -b and -p only go with `rel add`" } }
     if !(a.consent is .Ask) && a.command != "release" && a.command != "help" { fail Fail { msg: "--yes and --dry-run only go with `rel release`" } }
     a
 }
 
 pub fn parse_command(argv: [str]) -> Command fails { Fail } {
-    let a: Words = parse_words(argv)?
+    let a = parse_words(argv)?
     match a.command {
         "" => Command.Status,
         "add" => {
             if a.words.len() > 1 { fail Fail { msg: "put the note in quotes: rel add \"${std.text.join(a.words, " ")}\"" } }
-            let text: str = if a.words.is_empty() { "" } else { a.words[0].trim().clone() }
+            let text = if a.words.is_empty() { "" } else { a.words[0].trim().clone() }
             if text == "" { fail Fail { msg: "say what changed: rel add \"Fix the login\"" } }
             Command.Add { text, kind: a.kind ?? Kind.Fix, packages: a.packages.clone() }
         },

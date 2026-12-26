@@ -1,7 +1,7 @@
 namespace rel
 
 priv fn pad(s: str, width: u64) -> str {
-    let out: str = s.clone()
+    let out = s.clone()
     while out.len() < width { out.push(" ") }
     out
 }
@@ -9,12 +9,12 @@ priv fn pad(s: str, width: u64) -> str {
 pub fn item_line(i: Item) -> str { "  ${pad(i.kind.word(), 8)}  ${i.text.lines()[0]}" }
 
 pub fn status() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
-    let w: Workspace = load_workspace(open_repo(".")?.root)?
+    let w = load_workspace(open_repo(".")?.root)?
     if w.packages.is_empty() { fail Fail { msg: "no packages yet; start with `rel add \"What changed\"`" } }
-    let width: u64 = 0
+    let width = 0
     for p in w.packages { width = std.num.max(width, p.name.len()) }
-    let out: str = ""
-    let pending: bool = false
+    let out = ""
+    let pending = false
     for p in w.packages {
         out.push("${pad(p.name, width)}  ${p.version}")
         if next_release(p, w.notes)? is .Some(r) {

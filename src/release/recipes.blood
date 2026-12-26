@@ -1,17 +1,17 @@
 namespace rel
 
 priv fn fetch_recipe(temp: str, name: str, url: str, version: str, path: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
-    let folder: str = std.path.join(temp, "recipes")
-    let file: str = std.path.join(folder, name.replace("/", "%2F"))
+    let folder = std.path.join(temp, "recipes")
+    let file = std.path.join(folder, name.replace("/", "%2F"))
     if exists(file) { return file }
     make_dir(folder)?
-    let repo: str = run(folder, ["mktemp", "-d", "$folder/repo.XXXXXX"])?
+    let repo = run(folder, ["mktemp", "-d", "$folder/repo.XXXXXX"])?
     let _ = run(repo, ["git", "init", "-q", "--bare"])?
-    let wanted: str = if is_commit(version) { version.clone() } else { "refs/tags/$version" }
+    let wanted = if is_commit(version) { version.clone() } else { "refs/tags/$version" }
     let _ = try { run(repo, ["env", "GIT_TERMINAL_PROMPT=0", "git", "fetch", "-q", "--depth", "1", url.clone(), wanted])? } catch {
         Fail { msg } => fail Fail { msg: "couldn't fetch the recipe $name: ${msg.replace("`env GIT_TERMINAL_PROMPT=0` failed: ", "")}" },
     }
-    let script: str = run(repo, ["git", "cat-file", "blob", "FETCH_HEAD:$path"]) ?? ""
+    let script = run(repo, ["git", "cat-file", "blob", "FETCH_HEAD:$path"]) ?? ""
     if script == "" { fail Fail { msg: "there's no recipe at $path in $url at $version" } }
     write(file, "$script\n")?
     file
@@ -21,7 +21,7 @@ pub fn recipe_path(base: str, temp: str, name: str) -> str needs { std.sys.Fs, s
     match parse_recipe(name)? {
         .Remote { url, version, path } => fetch_recipe(temp, name, url, version, path)?,
         .Local(_) => {
-            let path: str = std.path.join(base, ".rel/recipes/$name.sh")
+            let path = std.path.join(base, ".rel/recipes/$name.sh")
             if !exists(path) { fail Fail { msg: "there's no recipe called `$name`; add .rel/recipes/$name.sh, or name one with a package URL like pkg:git/github.com/t128n/rel@VERSION#recipes/github.sh" } }
             path
         },
