@@ -15,7 +15,9 @@ release with `rel release`
 
 ## Install
 
-`rel` runs on Linux x86-64 with glibc 2.34 or later. It needs `git`. Publishing to GitHub also needs the [GitHub CLI](https://cli.github.com), signed in.
+`rel` runs on Linux x86-64 with glibc 2.34 or later, and on macOS 15 or later with Apple silicon. It needs `git`. Publishing to GitHub also needs the [GitHub CLI](https://cli.github.com), signed in.
+
+On macOS, replace `rel-linux-x86_64` with `rel-macos-arm64`:
 
 ```sh
 mkdir -p ~/.local/bin
@@ -60,4 +62,4 @@ To change `rel` itself, read [CONTRIBUTING.md](CONTRIBUTING.md).
 - `rel` doesn't support prerelease versions such as `1.0.0-beta.1`.
 - Releasing a package doesn't release the packages that depend on it.
 - `rel` doesn't update lockfiles.
-- `rel` is tested on Linux only.
+- The automated tests run on Linux only.

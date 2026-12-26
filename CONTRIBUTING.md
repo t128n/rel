@@ -24,6 +24,7 @@ The end-to-end tests replace `gh` and `npm` with the scripts in `tests/e2e/bin`.
 | `src/model` | Versions, notes, changelogs, and settings |
 | `src/release` | The release steps |
 | `recipes` | The official recipes, which other repositories use by package URL |
+| `tools/build.sh` | The release build |
 | `src/system` | Files, Git, and processes |
 | `tests/unit` | Tests for `src/model` |
 | `tests/e2e` | Tests that run the `rel` binary in real Git repositories |
@@ -47,4 +48,4 @@ Add a note to every change that users notice, and commit it with the change:
 
 `rel` uses its own `github.sh` recipe by package URL, pinned in `.rel/config.yml`. A change in `recipes` takes effect here, and in other repositories, when the pinned version changes.
 
-The release publishes the Linux x86-64 binary, so run it on that platform.
+The release publishes one binary, for the platform that you run it on. `tools/build.sh` names it `rel-linux-x86_64` or `rel-macos-arm64`, and refuses other platforms.

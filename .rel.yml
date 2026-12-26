@@ -1,8 +1,5 @@
 name: rel
 version: 0.1.0
 version-files: [package.blood, src/cli/main.blood]
-build:
-  - blood pkg lock
-  - mkdir -p dist
-  - blood build rel.main --release -o dist/rel-linux-x86_64
-artifacts: dist/rel-linux-x86_64
+build: tools/build.sh
+artifacts: dist/*
