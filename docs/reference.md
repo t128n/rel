@@ -43,7 +43,7 @@ The largest change among the pending notes decides the next version.
 | `<package>/CHANGELOG.md` | The changelog. `rel` creates and updates it |
 | `.rel/config.yml` | The settings that all packages share |
 | `.rel/*.md` | Pending notes |
-| `.rel/recipes/<name>.sh` | Your own [recipes](recipes.md) |
+| `.rel/recipes/<name>.sh` | Your own [recipes](recipes.md#write-your-own) |
 
 ## `.rel.yml`
 
@@ -55,7 +55,7 @@ The largest change among the pending notes decides the next version.
 | `version-files` | none | Other files that contain the version, relative to the package folder |
 | `build` | from `config.yml` | Commands to run in the package folder |
 | `artifacts` | from `config.yml` | Files to publish, as paths or shell patterns |
-| `publish` | from `config.yml` | Recipes to run, in order |
+| `publish` | from `config.yml` | [Recipes](recipes.md) to run, in order |
 
 ## `.rel/config.yml`
 
@@ -64,9 +64,20 @@ The largest change among the pending notes decides the next version.
 | `build` | none | Shared default for `build` |
 | `artifacts` | none | Shared default for `artifacts` |
 | `publish` | none | Shared default for `publish` |
-| `pr` | none | The recipe that opens the release pull request, such as `github-pr` |
+| `pr` | none | The [recipe](recipes.md) that opens the release pull request |
 
 `version-files`, `build`, `artifacts`, and `publish` take one value or a list. A value in `.rel.yml` replaces the shared value.
+
+## Recipe references
+
+`publish` and `pr` name a recipe in one of two forms:
+
+| Form | Runs |
+|---|---|
+| `NAME` | `.rel/recipes/NAME.sh` in your repository |
+| `pkg:github/OWNER/REPO@VERSION#PATH` | The file at `PATH` in a GitHub repository |
+
+The second form is a [package URL](https://packageurl.org). `VERSION` is a tag or a full commit hash, and it is required. Write `@` in a tag as `%40`. Qualifiers (`?key=value`) and package types other than `github` aren't supported.
 
 ## Notes
 

@@ -37,12 +37,14 @@ Put the settings that all packages share in `.rel/config.yml`:
 ```yaml
 build: ./build.sh
 artifacts: dist/*
-publish: [github, npm]
+publish:
+  - pkg:github/t128n/rel@v0.1.0#recipes/github.sh
+  - pkg:github/t128n/rel@v0.1.0#recipes/npm.sh
 ```
 
 - `build` runs in the package folder. Use a list for several commands.
 - `artifacts` names the files to publish. Paths start from the package folder. Every pattern must match a file that isn't empty.
-- `publish` names the [recipes](recipes.md) to run. `github` creates a GitHub release with the artifacts attached. `npm` runs `npm publish`.
+- `publish` names the [recipes](recipes.md) to run. The official `github.sh` creates a GitHub release with the artifacts attached. The official `npm.sh` runs `npm publish`.
 
 If one package differs, set the same key in its `.rel.yml`. The package value replaces the shared value. The two are never merged.
 

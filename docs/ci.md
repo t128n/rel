@@ -14,7 +14,7 @@ With `rel ci`, GitHub Actions keeps a release pull request open. You release by 
 2. Turn on the release pull request in `.rel/config.yml`:
 
 	```yaml
-	pr: github-pr
+	pr: pkg:github/t128n/rel@v0.1.0#recipes/github-pr.sh
 	```
 
 3. In the repository on GitHub, open **Settings > Actions > General**. Select **Allow GitHub Actions to create and approve pull requests**.
@@ -41,6 +41,7 @@ With `rel ci`, GitHub Actions keeps a release pull request open. You release by 
 	          gh release download --repo t128n/rel --pattern rel-linux-x86_64 --output "$HOME/.local/bin/rel"
 	          chmod +x "$HOME/.local/bin/rel"
 	          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+	          git config --global url."https://x-access-token:$GH_TOKEN@github.com/t128n/rel".insteadOf "https://github.com/t128n/rel"
 	        env:
 	          GH_TOKEN: ${{ secrets.REL_DOWNLOAD_TOKEN }}
 	      - run: rel ci
@@ -48,9 +49,9 @@ With `rel ci`, GitHub Actions keeps a release pull request open. You release by 
 	          GH_TOKEN: ${{ github.token }}
 	```
 
-5. Create a token that can read `t128n/rel`. Save it as the repository secret `REL_DOWNLOAD_TOKEN`. The default token can't read other private repositories, and `t128n/rel` is private.
+5. Create a token that can read `t128n/rel`. Save it as the repository secret `REL_DOWNLOAD_TOKEN`. The default token can't read other private repositories, and `t128n/rel` is private. The `git config` line uses the same token to fetch the official recipes.
 
-Add a step that installs whatever your build needs before `rel ci`. For the `npm` recipe, also sign in to npm in that job.
+Add a step that installs whatever your build needs before `rel ci`. For the official `npm.sh` recipe, also sign in to npm in that job.
 
 ## Good to know
 

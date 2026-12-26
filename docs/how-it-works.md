@@ -1,6 +1,6 @@
 # How a release works
 
-`rel` builds first and pushes second. A broken build therefore never leaves a tag behind.
+`rel` fetches the recipes and builds first, and pushes second. A missing recipe or a broken build therefore never leaves a tag behind.
 
 ```mermaid
 stateDiagram-v2

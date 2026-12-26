@@ -1,53 +1,29 @@
 namespace rel
 
-priv const GITHUB: str = r#"set -eu
-live=$(gh api --paginate 'repos/{owner}/{repo}/releases' --jq '.[] | select(.tag_name == env.REL_TAG and (.draft | not)) | .id')
-if [ -n "$live" ]; then echo "$REL_TAG is already on GitHub"; exit 0; fi
-set --
-for f in "$REL_ARTIFACTS"/*; do
-  if [ -e "$f" ]; then set -- "$@" "$f"; fi
-done
-gh release create "$REL_TAG" "$@" --title "$REL_PACKAGE $REL_VERSION" --notes-file "$REL_NOTES"
-"#
-
-priv const GITHUB_PR: str = r#"set -eu
-owner=$(gh api 'repos/{owner}/{repo}' --jq .owner.login)
-number=$(gh api "repos/{owner}/{repo}/pulls?state=open&head=$owner:$REL_BRANCH&base=$REL_BASE" --jq '.[0].number // empty')
-if [ -n "$number" ]; then
-  gh api --method PATCH "repos/{owner}/{repo}/pulls/$number" -f title="$REL_TITLE" -F body=@"$REL_BODY" --jq .html_url
-else
-  gh api --method POST 'repos/{owner}/{repo}/pulls' -f title="$REL_TITLE" -f head="$REL_BRANCH" -f base="$REL_BASE" -F body=@"$REL_BODY" --jq .html_url
-fi
-"#
-
-priv const NPM: str = r#"set -eu
-name=$(node -p 'require("./package.json").name')
-version=$(node -p 'require("./package.json").version')
-if [ "$version" != "$REL_VERSION" ]; then
-  echo "package.json says $version, not $REL_VERSION; add it to version-files in .rel.yml" >&2; exit 1
-fi
-if [ "$(npm view "$name@$REL_VERSION" version 2>/dev/null || true)" = "$REL_VERSION" ]; then
-  echo "$name@$REL_VERSION is already on npm"; exit 0
-fi
-npm publish
-"#
-
-priv fn built_in(name: str) -> str {
-    if name == "github" { GITHUB.clone() } else if name == "github-pr" { GITHUB_PR.clone() } else if name == "npm" { NPM.clone() } else { "" }
+priv fn fetch_recipe(temp: str, name: str, url: str, version: str, path: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let folder: str = std.path.join(temp, "recipes")
+    let file: str = std.path.join(folder, name.replace("/", "%2F"))
+    if exists(file) { return file }
+    make_dir(folder)?
+    let repo: str = run(folder, ["mktemp", "-d", "$folder/repo.XXXXXX"])?
+    let _ = run(repo, ["git", "init", "-q", "--bare"])?
+    let wanted: str = if is_commit(version) { version.clone() } else { "refs/tags/$version" }
+    let _ = try { run(repo, ["env", "GIT_TERMINAL_PROMPT=0", "git", "fetch", "-q", "--depth", "1", url.clone(), wanted])? } catch {
+        Fail { msg } => fail Fail { msg: "couldn't fetch the recipe $name: ${msg.replace("`env GIT_TERMINAL_PROMPT=0` failed: ", "")}" },
+    }
+    let script: str = run(repo, ["git", "cat-file", "blob", "FETCH_HEAD:$path"]) ?? ""
+    if script == "" { fail Fail { msg: "there's no recipe at $path in $url at $version" } }
+    write(file, "$script\n")?
+    file
 }
 
-priv fn recipe_path(base: str, temp: str, name: str) -> str needs { std.sys.Fs } fails { Fail } {
-    let own: str = std.path.join(base, ".rel/recipes/$name.sh")
-    if exists(own) { return own }
-    let path: str = std.path.join(temp, "$name.sh")
-    write(path, built_in(name))?
-    path
-}
-
-pub fn check_recipe(base: str, name: str) needs { std.sys.Fs } fails { Fail } {
-    let plain: bool = name.len() > 0 && !name.contains("/") && !name.contains(" ") && !name.starts_with(".")
-    if !plain { fail Fail { msg: "`$name` isn't a recipe name; put commands in .rel/recipes/<name>.sh and list <name>" } }
-    if built_in(name) == "" && !exists(std.path.join(base, ".rel/recipes/$name.sh")) {
-        fail Fail { msg: "there's no recipe called `$name`; add .rel/recipes/$name.sh" }
+pub fn recipe_path(base: str, temp: str, name: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    match parse_recipe(name)? {
+        .Remote { url, version, path } => fetch_recipe(temp, name, url, version, path)?,
+        .Local(_) => {
+            let path: str = std.path.join(base, ".rel/recipes/$name.sh")
+            if !exists(path) { fail Fail { msg: "there's no recipe called `$name`; add .rel/recipes/$name.sh, or name one with a package URL like pkg:github/t128n/rel@VERSION#recipes/github.sh" } }
+            path
+        },
     }
 }

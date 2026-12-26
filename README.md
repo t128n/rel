@@ -49,7 +49,7 @@ The first `rel add` creates `.rel.yml`, the only file a package needs. `rel rele
 Look things up:
 
 - [Commands and settings](docs/reference.md)
-- [Write a recipe](docs/recipes.md) to publish somewhere `rel` doesn't know
+- [Recipes](docs/recipes.md): use the official ones, or write your own
 - [Fix a failed release](docs/troubleshooting.md)
 - [How a release works](docs/how-it-works.md)
 

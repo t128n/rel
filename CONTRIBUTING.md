@@ -22,7 +22,8 @@ The end-to-end tests replace `gh` and `npm` with the scripts in `tests/e2e/bin`.
 |---|---|
 | `src/cli` | The commands and their arguments |
 | `src/model` | Versions, notes, changelogs, and settings |
-| `src/release` | The release steps and the included recipes |
+| `src/release` | The release steps |
+| `recipes` | The official recipes, which other repositories use by package URL |
 | `src/system` | Files, Git, and processes |
 | `tests/unit` | Tests for `src/model` |
 | `tests/e2e` | Tests that run the `rel` binary in real Git repositories |
@@ -44,4 +45,6 @@ Add a note to every change that users notice, and commit it with the change:
 ./rel release
 ```
 
-This publishes the Linux x86-64 binary, so run it on that platform.
+`rel` runs its own `github` recipe from the same commit, through the link in `.rel/recipes`. A change in `recipes` reaches other repositories when they move to a newer tag.
+
+The release publishes the Linux x86-64 binary, so run it on that platform.
