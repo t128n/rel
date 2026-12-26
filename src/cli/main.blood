@@ -21,7 +21,7 @@ priv fn dispatch(c: Command) needs { std.sys.Fs, std.sys.Env, std.sys.Process, s
         .Release { targets, consent } => release(targets, consent)?,
         .Ci => ci(load_workspace(open_repo(".")?.root)?)?,
         .Help => say(HELP),
-        .Version => say("rel 0.1.0"),
+        .Version => say("rel 0.0.0"), // rel-version
     }
 }
 
