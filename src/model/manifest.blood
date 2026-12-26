@@ -1,0 +1,91 @@
+namespace rel
+
+pub struct Package {
+    dir: str,
+    name: str,
+    version: str,
+    tag_prefix: str,
+    version_files: Vec<str>,
+    build: Vec<str>,
+    artifacts: Vec<str>,
+    publish: Vec<str>,
+}
+
+pub struct Config {
+    build: Vec<str> = [],
+    artifacts: Vec<str> = [],
+    publish: Vec<str> = [],
+    pr: Option<str> = .None,
+}
+
+pub fn Package.tag(p: Package, version: str) -> str { "${p.tag_prefix}$version" }
+
+priv fn yaml_doc(where: str, raw: str) -> yaml.Doc fails { Fail } {
+    try { yaml.parse(raw)? } catch { _ => fail Fail { msg: "$where is not valid YAML" } }
+}
+
+priv fn root_of(where: str, raw: str, doc: yaml.Doc, known: Vec<str>) -> yaml.NodeId fails { Fail } {
+    for line in raw.lines() {
+        if line.trim().len() == 0 || line.starts_with(" ") || line.starts_with("#") || line.starts_with("-") { continue }
+        let key: str = line[0..line.find(":") ?? line.len()].trim().clone()
+        if !known.contains(key) { fail Fail { msg: "$where has an unknown setting `$key`" } }
+    }
+    let .Some(root) = doc.root_id() else { fail Fail { msg: "$where is empty" } }
+    root
+}
+
+priv fn yaml_list(doc: yaml.Doc, root: yaml.NodeId, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if doc.get(root, key) is .Some(id) {
+        if doc.as_str(id) is .Some(one) { return [one.clone()] }
+        let i: u64 = 0
+        while doc.at(id, i) is .Some(item) {
+            if doc.as_str(item) is .Some(s) { out.push(s.clone()) }
+            i += 1
+        }
+    }
+    out
+}
+
+priv fn yaml_text(doc: yaml.Doc, root: yaml.NodeId, key: str) -> Option<str> {
+    if doc.get(root, key) is .Some(id) {
+        if doc.as_str(id) is .Some(s) { return .Some(s.clone()) }
+    }
+    .None
+}
+
+priv fn list_or(doc: yaml.Doc, root: yaml.NodeId, key: str, shared: Vec<str>) -> Vec<str> {
+    if doc.get(root, key).is_some() { yaml_list(doc, root, key) } else { shared.clone() }
+}
+
+pub fn parse_config(raw: str) -> Config fails { Fail } {
+    let where: str = ".rel/config.yml"
+    let doc: yaml.Doc = yaml_doc(where, raw)?
+    let root: yaml.NodeId = root_of(where, raw, doc, ["build", "artifacts", "publish", "pr"])?
+    Config {
+        build: yaml_list(doc, root, "build"),
+        artifacts: yaml_list(doc, root, "artifacts"),
+        publish: yaml_list(doc, root, "publish"),
+        pr: yaml_text(doc, root, "pr"),
+    }
+}
+
+pub fn parse_package(dir: str, raw: str, shared: Config) -> Package fails { Fail } {
+    let where: str = if dir == "" { ".rel.yml" } else { "$dir/.rel.yml" }
+    let doc: yaml.Doc = yaml_doc(where, raw)?
+    let root: yaml.NodeId = root_of(where, raw, doc, ["name", "version", "tag", "version-files", "build", "artifacts", "publish"])?
+    let .Some(version) = yaml_text(doc, root, "version") else { fail Fail { msg: "$where needs `version: 1.2.3`" } }
+    let name: str = yaml_text(doc, root, "name") ?? leaf(dir)
+    if name == "" { fail Fail { msg: "$where needs a `name`" } }
+    let prefix: str = if dir == "" { "v" } else { "$name@" }
+    Package {
+        dir: dir.clone(),
+        name,
+        version,
+        tag_prefix: yaml_text(doc, root, "tag") ?? prefix,
+        version_files: yaml_list(doc, root, "version-files"),
+        build: list_or(doc, root, "build", shared.build),
+        artifacts: list_or(doc, root, "artifacts", shared.artifacts),
+        publish: list_or(doc, root, "publish", shared.publish),
+    }
+}

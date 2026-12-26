@@ -1,0 +1,37 @@
+namespace rel
+
+priv fn command(cwd: str, argv: Vec<str>) -> std.sys.Command {
+    let cmd: std.sys.Command = std.sys.command(argv[0])
+    for i in 1..argv.len() { std.sys.arg(mut cmd, argv[i]) }
+    std.sys.in_dir(mut cmd, cwd)
+    cmd
+}
+
+priv fn execute(cmd: std.sys.Command, program: str) -> std.sys.Output needs { std.sys.Process } fails { Fail } {
+    try { std.sys.Process.run_status(cmd)? } catch { _ => fail Fail { msg: "couldn't run `$program`; is it installed?" } }
+}
+
+pub fn run(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process } fails { Fail } {
+    let out: std.sys.Output = execute(command(cwd, argv), argv[0])?
+    if !(out.status is .Code(0)) {
+        let what: str = if argv.len() > 1 { "${argv[0]} ${argv[1]}" } else { argv[0].clone() }
+        fail Fail { msg: "`$what` failed: ${out.stderr.trim()}" }
+    }
+    out.stdout.trim().clone()
+}
+
+pub fn run_shown(cwd: str, vars: Vec<str>, argv: Vec<str>) -> bool needs { std.sys.Process } fails { Fail } {
+    let all: Vec<str> = ["env"]
+    for v in vars { all.push(v.clone()) }
+    for a in argv { all.push(a.clone()) }
+    let cmd: std.sys.Command = command(cwd, all)
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    execute(cmd, "env")?.status is .Code(0)
+}
+
+pub fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(line) }
+
+pub fn print(text: str) needs { std.sys.Stdio } fails { Fail } {
+    try { std.sys.Stdio.write_out(text)? } catch { e => fail io_fail(e) }
+}

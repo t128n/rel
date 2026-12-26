@@ -1,0 +1,39 @@
+namespace rel
+
+pub fn variables(r: Release, own: str) -> Vec<str> {
+    [
+        "REL_PACKAGE=${r.package.name}",
+        "REL_VERSION=${r.version}",
+        "REL_TAG=${r.tag}",
+        "REL_NOTES=${std.path.join(own, "notes.md")}",
+        "REL_ARTIFACTS=${std.path.join(own, "artifacts")}",
+    ]
+}
+
+priv fn collect_artifacts(cwd: str, patterns: Vec<str>, into: str) needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    make_dir(into)?
+    if patterns.is_empty() { return }
+    let script: str = "for f in ${std.text.join(patterns, " ")}; do
+  if [ ! -f \"$$f\" ] || [ ! -s \"$$f\" ]; then echo \"no file, or an empty one, at $$f\" >&2; exit 1; fi
+  if [ -e \"$$1/$$(basename \"$$f\")\" ]; then echo \"two artifacts are named $$(basename \"$$f\")\" >&2; exit 1; fi
+  cp \"$$f\" \"$$1/\" || exit 1
+done"
+    let _ = try { run(cwd, ["sh", "-c", script, "sh", into.clone()])? } catch {
+        Fail { msg } => fail Fail { msg: "collecting artifacts: ${msg.replace("`sh -c` failed: ", "")}" },
+    }
+}
+
+pub fn build(src: str, own: str, r: Release) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let p: Package = r.package.clone()
+    let cwd: str = folder(src, p.dir)
+    let .Some(text) = changelog_entry(read_changelog(src, p.dir)?, r.version) else {
+        fail Fail { msg: "the changelog of ${p.name} has no entry for ${r.version}" }
+    }
+    make_dir(own)?
+    write(std.path.join(own, "notes.md"), "$text\n")?
+    for command in p.build {
+        say("[${p.name}] $command")
+        if !run_shown(cwd, variables(r, own), ["sh", "-c", command.clone()])? { fail Fail { msg: "the build of ${p.name} failed at `$command`; nothing was tagged or published" } }
+    }
+    collect_artifacts(cwd, p.artifacts, std.path.join(own, "artifacts"))?
+}

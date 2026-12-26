@@ -1,0 +1,51 @@
+namespace rel
+
+pub struct Release { package: Package, version: str, tag: str, items: Vec<Item> }
+
+pub fn next_release(p: Package, notes: [Note]) -> Option<Release> fails { Fail } {
+    let items: Vec<Item> = items_for(p.name, notes)
+    if items.is_empty() { return .None }
+    let version: str = next_version(p.version, items)?
+    Option.Some(Release { tag: p.tag(version), version, items, package: p.clone() })
+}
+
+pub fn plan(w: Workspace, only: Vec<str>) -> Vec<Release> fails { Fail } {
+    let out: Vec<Release> = []
+    for p in w.packages {
+        if !picked(p.name, only) { continue }
+        if next_release(p, w.notes)? is .Some(r) { out.push(r) }
+    }
+    out
+}
+
+pub fn picked(name: str, only: Vec<str>) -> bool { only.is_empty() || only.contains(name) }
+
+pub fn prepare(base: str, releases: [Release], notes: [Note]) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
+    let paths: Vec<str> = []
+    let texts: Vec<str> = []
+    let names: Set<str> = Set.new()
+    for r in releases {
+        let p: Package = r.package.clone()
+        names.insert(p.name.clone())
+        let files: Vec<str> = [".rel.yml"]
+        for f in p.version_files { files.push(f.clone()) }
+        for f in files {
+            let path: str = at(base, p.dir, f)
+            if paths.contains(path) { fail Fail { msg: "$f is listed under `version-files` more than once" } }
+            texts.push(set_version(if p.dir == "" { f.clone() } else { "${p.dir}/$f" }, read(path)?, p.version, r.version)?)
+            paths.push(path)
+        }
+        paths.push(at(base, p.dir, "CHANGELOG.md"))
+        texts.push(add_to_changelog(read_changelog(base, p.dir)?, p.name, r.version, changelog_text(r.items)))
+    }
+    for i in 0..paths.len() { write(paths[i], texts[i])? }
+    for n in notes {
+        let left: Vec<Entry> = []
+        for e in n.entries { if !names.contains(e.package) { left.push(e.clone()) } }
+        if left.len() == n.entries.len() { continue }
+        let path: str = std.path.join(base, n.file)
+        if left.is_empty() { remove(path)? }
+        else { write(path, format_note(left, n.text))? }
+    }
+    paths
+}
