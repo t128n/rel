@@ -1,6 +1,6 @@
 namespace rel
 
-@derive(Copy, Eq, Show) pub enum Kind { Fix, Feature, Breaking }
+@derive(Copy, Eq, Ord, Show) pub enum Kind { Fix, Feature, Breaking }
 
 @derive(Eq, Show) pub struct Entry { package: str, kind: Kind }
 
@@ -22,11 +22,8 @@ priv fn unquote(s: str) -> str {
 }
 
 priv fn parse_entry(file: str, line: str) -> Entry fails { Fail } {
-    let cut = line.len()
-    while cut > 0 && line.byte(cut - 1) != ':' { cut -= 1 }
-    if cut > 0 {
-        if Kind.parse(line[cut..].trim()) is .Some(kind) { return Entry { package: unquote(line[0..cut - 1]), kind } }
-    }
+    let at = line.rsplit_once(":") ?? std.text.Pair { before: "", after: "" }
+    if Kind.parse(at.after.trim()) is .Some(kind) { return Entry { package: unquote(at.before), kind } }
     fail Fail { msg: "$file: `$line` should look like `package: fix`, `feature` or `breaking`" }
 }
 

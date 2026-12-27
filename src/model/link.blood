@@ -1,14 +1,5 @@
 namespace rel
 
-priv fn is_part(s: str) -> bool {
-    for i in 0..s.len() {
-        let b = s.byte(i)
-        let word = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
-        if !word && b != '-' && b != '_' && b != '.' { return false }
-    }
-    s != ""
-}
-
 pub fn repository_url(remote: str) -> Option<str> {
     let rest = remote.trim().clone()
     let end = ":"
@@ -29,14 +20,12 @@ pub fn repository_url(remote: str) -> Option<str> {
     if path.ends_with("/") { path = path[0..path.len() - 1].clone() }
     if path.ends_with(".git") { path = path[0..path.len() - 4].clone() }
     let slash = path.find("/") ?? path.len()
-    if slash == path.len() || !is_part(host) || !is_part(path[0..slash]) || !is_part(path[slash + 1..]) { return .None }
+    if slash == path.len() || !is_plain(host) || !is_plain(path[0..slash]) || !is_plain(path[slash + 1..]) { return .None }
     Option.Some("https://$host/$path")
 }
 
 priv fn digits_at(s: str, from: u64) -> str {
-    let end = from
-    while end < s.len() && s.byte(end) >= '0' && s.byte(end) <= '9' { end += 1 }
-    s[from..end].clone()
+    s[from..s.skip_bytes(from, |b| std.text.is_ascii_digit(b))].clone()
 }
 
 priv fn pull_number(subject: str) -> Option<str> {
@@ -45,14 +34,9 @@ priv fn pull_number(subject: str) -> Option<str> {
         let n = digits_at(subject, merge.len())
         if n != "" { return .Some(n) }
     }
-    let from = 0
-    loop {
-        let at = subject.find_from(" (#", from) ?? subject.len()
-        if at == subject.len() { return .None }
-        let n = digits_at(subject, at + 3)
-        if n != "" && subject[at + 3 + n.len()..] == ")" { return .Some(n) }
-        from = at + 1
-    }
+    let at = subject.rfind(" (#") ?? return .None
+    let n = digits_at(subject, at + 3)
+    if n != "" && subject[at + 3 + n.len()..] == ")" { .Some(n) } else { .None }
 }
 
 pub fn source_link(repository: str, commit: str, subject: str) -> str {

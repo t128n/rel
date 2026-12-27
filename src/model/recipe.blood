@@ -12,22 +12,9 @@ priv fn decode(s: str) -> Option<str> {
     .Some(out)
 }
 
-priv fn cut_last(s: str, mark: u8) -> (str, str) {
-    let i = s.len()
-    while i > 0 {
-        i -= 1
-        if s.byte(i) == mark { return (s[0..i].clone(), s[i + 1..].clone()) }
-    }
-    (s.clone(), "")
-}
-
 priv fn is_plain(name: str) -> bool {
-    for i in 0..name.len() {
-        let b = name.byte(i)
-        let ok = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.'
-        if !ok { return false }
-    }
-    name.len() > 0 && name != "." && name != ".."
+    let end = name.skip_bytes(0, |b| std.text.is_ascii_alnum(b) || b == '-' || b == '_' || b == '.')
+    end == name.len() && name.len() > 0 && name != "." && name != ".."
 }
 
 priv fn is_inside(path: str) -> bool {
@@ -36,11 +23,10 @@ priv fn is_inside(path: str) -> bool {
 }
 
 priv fn parse_purl(purl: str) -> Option<Recipe> {
-    let (package, path) = cut_last(purl["pkg:".len()..].clone(), '#')
-    let (name, version) = cut_last(package, '@')
+    let std.text.Pair { before: package, after: path } = purl["pkg:".len()..].rsplit_once("#") ?? return .None
+    let std.text.Pair { before: name, after: version } = package.rsplit_once("@") ?? return .None
     if package.contains("?") { return .None }
-    let parts: Vec<str> = []
-    for part in std.text.split(name, "/") { parts.push(part.clone()) }
+    let parts = std.text.split(name, "/")
     if parts.len() < 3 || parts[0] != "git" || !is_plain(parts[1].replace(":", "")) { return .None }
     for part in parts[2..] { if !is_plain(part) { return .None } }
     let version = decode(version)?
@@ -63,9 +49,5 @@ pub fn parse_recipe(text: str) -> Recipe fails { Fail } {
 }
 
 pub fn is_commit(version: str) -> bool {
-    for i in 0..version.len() {
-        let b = version.byte(i)
-        if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')) { return false }
-    }
-    version.len() == 40
+    version.len() == 40 && version.skip_bytes(0, |b| (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')) == 40
 }

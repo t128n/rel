@@ -47,9 +47,7 @@ priv fn target(w: Workspace, words: Vec<str>) -> Target fails { Fail } {
     let packages: Vec<str> = []
     let tags: Vec<Release> = []
     for word in words {
-        let named = false
-        for p in w.packages { if p.name == word { named = true } }
-        if named { packages.push(word.clone()) }
+        if w.packages.any(|p| p.name == word) { packages.push(word.clone()) }
         else if as_tag(w, word) is .Some(r) { tags.push(r) }
         else { fail Fail { msg: "there's no package or release called $word" } }
     }

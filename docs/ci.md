@@ -43,15 +43,12 @@ With `rel ci`, GitHub Actions keeps a release pull request open. You release by 
 	          gh release download --repo t128n/rel --pattern rel-linux-x86_64 --output "$HOME/.local/bin/rel"
 	          chmod +x "$HOME/.local/bin/rel"
 	          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-	          git config --global url."https://x-access-token:$GH_TOKEN@github.com/t128n/rel".insteadOf "https://github.com/t128n/rel"
 	        env:
-	          GH_TOKEN: ${{ secrets.REL_DOWNLOAD_TOKEN }}
+	          GH_TOKEN: ${{ github.token }}
 	      - run: rel ci
 	        env:
 	          GH_TOKEN: ${{ github.token }}
 	```
-
-5. Create a token that can read `t128n/rel`. Save it as the repository secret `REL_DOWNLOAD_TOKEN`. The default token can't read other private repositories, and `t128n/rel` is private. The `git config` line uses the same token to fetch the official recipes.
 
 Add a step that installs whatever your build needs before `rel ci`. For the official `npm.sh` recipe, also sign in to npm in that job.
 

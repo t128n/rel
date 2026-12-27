@@ -55,7 +55,7 @@ pub fn prepare(base: str, releases: [Release], notes: [Note], repository: Option
         for f in files {
             let path = at(base, p.dir, f)
             if paths.contains(path) { fail Fail { msg: "$f is listed under `version-files` more than once" } }
-            texts.push(set_version(if p.dir == "" { f.clone() } else { "${p.dir}/$f" }, read(path)?, p.version, r.version)?)
+            texts.push(set_version(at("", p.dir, f), read(path)?, p.version, r.version)?)
             paths.push(path)
         }
         paths.push(at(base, p.dir, "CHANGELOG.md"))

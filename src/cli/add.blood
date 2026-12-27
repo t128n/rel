@@ -1,15 +1,11 @@
 namespace rel
 
-priv fn trim_slash(s: str) -> str { if s.ends_with("/") { s[0..s.len() - 1].clone() } else { s.clone() } }
-
 priv fn nearest(root: str, from: str) -> Option<str> needs { std.sys.Fs } {
     let dir = from.clone()
     loop {
         if exists(at(root, dir, ".rel.yml")) { return .Some(dir) }
         if dir == "" { return .None }
-        let cut = dir.len()
-        while cut > 0 && dir.byte(cut - 1) != '/' { cut -= 1 }
-        dir = if cut == 0 { "" } else { dir[0..cut - 1].clone() }
+        dir = (std.path.parent(dir) ?? "").clone()
     }
 }
 
@@ -23,7 +19,7 @@ priv fn starting_version(root: str, prefix: str) -> str needs { std.sys.Process 
 }
 
 priv fn note_dirs(packages: Vec<str>, repo: git.Repo) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
-    let here = trim_slash(repo.prefix)
+    let here = (repo.prefix.strip_suffix("/") ?? "").clone()
     if packages.is_empty() {
         if nearest(repo.root, here) is .Some(dir) { return [dir] }
         if package_dirs(repo.root)?.is_empty() { return [here] }
@@ -32,18 +28,13 @@ priv fn note_dirs(packages: Vec<str>, repo: git.Repo) -> Vec<str> needs { std.sy
     let dirs: Vec<str> = []
     for word in packages {
         let dir = ""
-        let found = false
-        for p in load_workspace(repo.root)?.packages {
-            if p.name == word {
-                dir = p.dir.clone()
-                found = true
-            }
-        }
-        if !found {
+        if load_workspace(repo.root)?.packages.find(|p| p.name == word) is .Some(p) {
+            dir = p.dir.clone()
+        } else {
             if !exists(std.path.join(word, ".")) { fail Fail { msg: "there's no package or folder called $word" } }
             let other = open_repo(word)?
             if other.root != repo.root { fail Fail { msg: "$word is in another repository" } }
-            dir = trim_slash(other.prefix)
+            dir = (other.prefix.strip_suffix("/") ?? "").clone()
         }
         if !dirs.contains(dir) { dirs.push(dir) }
     }
@@ -61,7 +52,7 @@ pub fn add(text: str, kind: Kind, packages: Vec<str>) needs { std.sys.Fs, std.sy
             let version = starting_version(root, "${if dir == "" { leaf(root) } else { leaf(dir) }}@")
             if version == "0.0.0" && dir == "" { version = starting_version(root, "v") }
             write(path, if dir == "" { "name: ${leaf(root)}\nversion: $version\n" } else { "version: $version\n" })?
-            say("made ${if dir == "" { "" } else { "$dir/" }}.rel.yml, starting from $version")
+            say("made ${at("", dir, ".rel.yml")}, starting from $version")
         }
         let p = parse_package(dir, read(path)?, load_config(root)?)?
         entries.push(Entry { package: p.name.clone(), kind })
@@ -80,7 +71,6 @@ pub fn add(text: str, kind: Kind, packages: Vec<str>) needs { std.sys.Fs, std.sy
     write(path, format_note(entries, text))?
     staged.push(path)
     for s in staged { let _ = run(root, ["git", "add", "--", s.clone()])? }
-    let about: Vec<str> = []
-    for e in entries { about.push(e.package.clone()) }
+    let about = entries.map(|e| e.package.clone())
     say("noted a ${kind.word()} for ${std.text.join(about, ", ")} in .rel/$name")
 }

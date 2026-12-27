@@ -98,7 +98,7 @@ pub fn parse_config(raw: str) -> Config fails { Fail } {
 }
 
 pub fn parse_package(dir: str, raw: str, shared: Config) -> Package fails { Fail } {
-    let where = if dir == "" { ".rel.yml" } else { "$dir/.rel.yml" }
+    let where = at("", dir, ".rel.yml")
     let doc = yaml_doc(where, raw)?
     let root = root_of(where, raw, doc, ["name", "version", "prerelease", "tag", "version-files", "build", "artifacts", "publish"])?
     let .Some(version) = yaml_text(doc, root, "version") else { fail Fail { msg: "$where needs `version: 1.2.3`" } }

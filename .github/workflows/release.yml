@@ -56,8 +56,6 @@ jobs:
           pattern: rel-*
           path: ${{ env.PREBUILT }}
           merge-multiple: true
-      - name: Let git fetch the recipes
-        run: gh auth setup-git
       - name: Let rel release itself
         run: |
           chmod +x "$PREBUILT"/rel-*

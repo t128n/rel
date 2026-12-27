@@ -14,7 +14,7 @@ pub fn pr_body(releases: [Release], repository: Option<str>, base: str, head: st
     for r in releases {
         let text = changes(r)
         out.push("## ${r.package.name} ${r.version}\n\n")
-        if out.len() + text.len() > 50000 { text = "This entry is too long to show here. See `${if r.package.dir == "" { "" } else { "${r.package.dir}/" }}CHANGELOG.md` in this pull request.\n\n" }
+        if out.len() + text.len() > 50000 { text = "This entry is too long to show here. See `${at("", r.package.dir, "CHANGELOG.md")}` in this pull request.\n\n" }
         out.push(text)
     }
     let notes = if repository is .Some(url) { "[`.rel`]($url/tree/$base/.rel)" } else { "`.rel`" }

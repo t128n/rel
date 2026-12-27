@@ -224,14 +224,9 @@ def ci_leaves_a_local_release_to_the_machine_that_started_it():
 
 
 @case
-def a_version_typed_by_hand_is_never_released():
+def a_version_typed_or_tagged_by_hand_is_never_released():
     r = Repo(); r.write("api/CHANGELOG.md", "# api\n\n## 1.0.0\n\nFirst\n"); r.push(); before = r.state(); r.rel("ci"); assert r.state() == before
-
-
-@case
-def a_version_tagged_by_hand_is_never_released():
-    r = Repo(); r.write("api/CHANGELOG.md", "# api\n\n## 1.0.0\n\nFirst\n"); r.push(); r.git("tag", "api@1.0.0"); r.git("push", "-q", "--tags")
-    before = r.state(); r.rel("ci"); assert r.state() == before
+    r.git("tag", "api@1.0.0"); r.git("push", "-q", "--tags"); before = r.state(); r.rel("ci"); assert r.state() == before
 
 
 @case

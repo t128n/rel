@@ -21,19 +21,14 @@ pub fn current_branch(root: str) -> str needs { std.sys.Process } fails { Fail }
 }
 
 pub fn open_repo(start: str) -> git.Repo needs { std.sys.Fs } fails { Fail } {
-    let repo = try { git.discover(start)? } catch { _ => fail Fail { msg: "this isn't inside a git repository" } }
-    if repo.bare { fail Fail { msg: "this is a bare repository; use a normal clone" } }
-    repo
+    try { git.discover(start)? } catch { _ => fail Fail { msg: "this isn't inside a git repository" } }
 }
 
 pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails { Fail } {
     let out: Map<str, str> = Map.new()
     for line in run(root, ["git", "ls-remote", "origin"])?.lines() {
-        let tab = line.find("\t") ?? line.len()
-        if tab == line.len() { continue }
-        let name = line[tab + 1..].clone()
-        if name.ends_with("^{}") { name = name[0..name.len() - 3].clone() }
-        out.insert(name, line[0..tab].clone())
+        let ref = line.split_once("\t") ?? { continue }
+        out.insert((std.text.strip_suffix(ref.after, "^{}") ?? ref.after).clone(), ref.before.clone())
     }
     out
 }

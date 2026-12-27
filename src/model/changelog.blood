@@ -6,8 +6,7 @@ priv fn is_prose(line: str) -> bool {
     if line == "" || line.starts_with(" ") || line.starts_with("\t") { return false }
     for mark in ["```", "~~~", "|", ">", "#", "<", "- ", "* ", "+ ", "---", "==="] { if line.starts_with(mark) { return false } }
     if line.starts_with("[") && line.contains("]:") { return false }
-    let i = 0
-    while i < line.len() && line.byte(i) >= '0' && line.byte(i) <= '9' { i += 1 }
+    let i = line.skip_bytes(0, |b| std.text.is_ascii_digit(b))
     i == 0 || !(line[i..].starts_with(". ") || line[i..].starts_with(") "))
 }
 

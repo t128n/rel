@@ -23,8 +23,6 @@ priv fn largest(major: u64, items: [Item]) -> Kind {
     out
 }
 
-priv fn covers(have: Kind, need: Kind) -> bool { have is .Breaking || need is .Fix || have == need }
-
 priv fn raise(v: semver.Version, by: Kind) -> semver.Version {
     match by {
         .Breaking => semver.Version.new(v.major + 1, 0, 0),
@@ -44,7 +42,7 @@ pub fn next_version(current: str, items: [Item], label: Option<str>) -> Option<s
     let moved = v.is_prerelease() && label != Option.Some(prerelease_label(current))
     if items.is_empty() && !moved { return .None }
     let need = largest(v.major, items)
-    let stays = v.is_prerelease() && covers(size(v), need)
+    let stays = v.is_prerelease() && size(v) >= need
     let core = if stays { semver.Version.new(v.major, v.minor, v.patch) } else { raise(v, need) }
     let next = match label {
         .None => core.to_str(),
@@ -60,15 +58,13 @@ priv fn is_version_byte(b: u8) -> bool {
 
 priv fn find_version(line: str, version: str) -> Option<u64> {
     let from = 0
-    while from < line.len() {
-        let at = line.find_from(version, from) ?? line.len()
-        if at == line.len() { return .None }
+    loop {
+        let at = line.find_from(version, from) ?? return .None
         let end = at + version.len()
         let left = at == 0 || !is_version_byte(line.byte(at - 1)) || line.byte(at - 1) == 'v'
         if left && (end == line.len() || !is_version_byte(line.byte(end))) { return .Some(at) }
         from = at + 1
     }
-    .None
 }
 
 priv fn is_version_key(before: str) -> bool {
@@ -85,23 +81,18 @@ pub fn set_version(path: str, text: str, from: str, to: str) -> str fails { Fail
     if text.trim() == from { return text.replace(from, to) }
     let marked = text.contains("rel-version")
     let hits: u64 = 0
-    let out = ""
-    let start = 0
-    while start < text.len() {
-        let end = text.find_from("\n", start) ?? text.len()
-        let line = text[start..end].clone()
+    let lines = std.text.split(text, "\n")
+    for i in 0..lines.len() {
+        let line = lines[i].clone()
         let hit = find_version(line, from)
         if hit is .Some(at) {
             if (marked && line.contains("rel-version")) || (!marked && is_version_key(line[0..at])) {
                 hits += 1
-                line = "${line[0..at]}$to${line[at + from.len()..]}"
+                lines[i] = "${line[0..at]}$to${line[at + from.len()..]}"
             }
         }
-        out.push(line)
-        if end < text.len() { out.push("\n") }
-        start = end + 1
     }
     if hits == 0 { fail Fail { msg: "$path has no version $from to update; add a `rel-version` comment on the right line" } }
     if hits > 1 && !marked { fail Fail { msg: "$path has $hits lines that could be the version; add a `rel-version` comment on the right one" } }
-    out
+    std.text.join(lines, "\n")
 }

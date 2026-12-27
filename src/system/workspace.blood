@@ -21,12 +21,11 @@ pub fn load_config(base: str) -> Config needs { std.sys.Fs } fails { Fail } {
 priv fn load_notes(base: str) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
     let folder = std.path.join(base, ".rel")
     if !exists(folder) { return [] }
-    let names: Vec<str> = []
     let files = try { std.sys.Fs.list(folder)? } catch { e => fail io_fail(e) }
-    for f in files { if f.name.ends_with(".md") { names.push(f.name.clone()) } }
-    names.sort()
     let notes: Vec<Note> = []
-    for n in names { notes.push(parse_note(".rel/$n", read(std.path.join(folder, n))?)?) }
+    for f in files {
+        if f.name.ends_with(".md") { notes.push(parse_note(".rel/${f.name}", read(std.path.join(folder, f.name))?)?) }
+    }
     notes
 }
 
