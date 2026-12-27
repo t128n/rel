@@ -22,7 +22,7 @@ version: 1.2.0
 version-files: package.json
 ```
 
-`rel` updates the one line that sets a `version` key. If the version is on another line, put a `rel-version` comment on that line:
+`rel` updates the one line that sets a `version` key. If the version is on another line, put a `rel-version` comment on that line. `rel` then updates every copy of the version on it:
 
 ```python
 VERSION = "1.2.0"  # rel-version
@@ -42,8 +42,8 @@ publish:
   - pkg:git/github.com/t128n/rel@0.2.0#recipes/npm.sh
 ```
 
-- `build` runs in the package folder. Use a list for several commands.
-- `artifacts` names the files to publish. Paths start from the package folder. Every pattern must match a file that isn't empty.
+- `build` runs in the package folder. Use a list for several commands. Put quotes around a command that contains a colon and a space.
+- `artifacts` names the files to publish. Paths start from the package folder. Every pattern must match at least one file, and everything it matches must be a file that isn't empty. A subfolder stops the release.
 - `publish` names the [recipes](recipes.md) to run. The official `github.sh` creates a GitHub release with the artifacts attached. The official `npm.sh` runs `npm publish`.
 
 If one package differs, set the same key in its `.rel.yml`. The package value replaces the shared value. The two are never merged.

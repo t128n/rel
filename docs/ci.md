@@ -54,7 +54,8 @@ Add a step that installs whatever your build needs before `rel ci`. For the offi
 
 ## Good to know
 
-- To change the text of a release, edit the notes in `.rel/` on `main`. `rel` overwrites the `rel/release` branch each time.
+- To change the text of a release, edit the notes in `.rel/` on `main`. `rel` overwrites the `rel/release` branch each time. If you delete the last note, `rel` removes the branch, which closes the pull request.
+- Run `rel ci` on one branch only. Two branches would overwrite each other's `rel/release`.
 - `fetch-depth: 0` gives `rel` the full history. Without it, the release notes don't [link to pull requests](reference.md#links).
 - Pull requests that the default token opens don't start other workflows. If your release pull request needs checks, give `rel ci` a token from a GitHub App or a personal access token.
 - On GitHub Enterprise Server, `gh` reads its token from `GH_ENTERPRISE_TOKEN` instead of `GH_TOKEN`. Use that name for the `rel ci` step.

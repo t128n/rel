@@ -16,7 +16,7 @@ publish: pkg:git/github.com/t128n/rel@0.2.0#recipes/github.sh
 | [`npm.sh`](../recipes/npm.sh) | `publish` | Runs `npm publish`. A prerelease gets its name as the npm tag. Needs `node` and `npm` |
 | [`github-pr.sh`](../recipes/github-pr.sh) | `pr` | Opens or updates the release pull request. Needs `gh` |
 
-The two GitHub recipes publish to the host of your `origin` remote if `gh` is signed in there. Otherwise they use the default host of `gh`. Set `GH_HOST` to choose another host.
+The two GitHub recipes publish to the repository of your `origin` remote if `gh` is signed in to its host. Otherwise `gh` chooses. Set `GH_HOST` or `GH_REPO` to choose another host or repository. `gh` can't upload files with `#` in the name.
 
 ## Use a recipe from another repository
 
@@ -61,7 +61,7 @@ To share a recipe between repositories, commit it to one of them, tag it, and us
 
 ### Publish recipes
 
-`rel` runs the script with `sh` in the package folder, at the tagged commit, after the build. Build commands get the same variables.
+`rel` runs the script with `sh` in the package folder, at the tagged commit, after the build. Build commands get the same variables, but `rel` fills the `REL_ARTIFACTS` folder only after the build.
 
 | Variable | Example or meaning |
 |---|---|
