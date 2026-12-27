@@ -7,7 +7,7 @@ priv fn set_label(text: str, label: Option<str>) -> str {
         out.push("$line\n")
         if line.starts_with("version:") { if label is .Some(name) { out.push("prerelease: $name\n") } }
     }
-    out
+    keep_line_ends(text, out)
 }
 
 pub fn pre(label: Option<str>, packages: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
@@ -17,8 +17,8 @@ pub fn pre(label: Option<str>, packages: Vec<str>) needs { std.sys.Fs, std.sys.P
     for dir in note_dirs(packages, repo)? {
         let path = at(repo.root, dir, ".rel.yml")
         if !exists(path) { fail Fail { msg: "there's no package here yet; start with `rel add \"What changed\"`" } }
-        let p = parse_package(dir, read(path)?, shared)?
-        if parse_package(dir, set_label(read(path)?, label), shared)?.prerelease != label {
+        let p = parse_package(dir, set_label(read(path)?, label), shared)?
+        if p.prerelease != label {
             fail Fail { msg: "couldn't change ${at("", dir, ".rel.yml")}; set `prerelease` there by hand" }
         }
         found.push(p)

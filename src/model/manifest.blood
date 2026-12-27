@@ -44,55 +44,57 @@ priv fn yaml_doc(where: str, raw: str) -> yaml.Doc fails { Fail } {
     try { yaml.parse(raw)? } catch { _ => fail Fail { msg: "$where is not valid YAML" } }
 }
 
-priv fn root_of(where: str, raw: str, doc: yaml.Doc, known: Vec<str>) -> yaml.NodeId fails { Fail } {
-    for line in raw.lines() {
-        if line.trim().len() == 0 || line.starts_with(" ") || line.starts_with("#") || line.starts_with("-") { continue }
-        let key = line[0..line.find(":") ?? line.len()].trim().clone()
-        if !known.contains(key) { fail Fail { msg: "$where has an unknown setting `$key`" } }
-    }
+priv fn root_of(where: str, doc: yaml.Doc, known: Vec<str>) -> yaml.NodeId fails { Fail } {
     let .Some(root) = doc.root_id() else { fail Fail { msg: "$where is empty" } }
+    if !(doc.kind(root) is .Map) || doc.is_flow(root) { fail Fail { msg: "$where needs one `setting: value` on each line" } }
+    let i = 0
+    while doc.at(root, i) is .Some(id) {
+        let key = doc.as_str(id) ?? ""
+        if !known.contains(key) { fail Fail { msg: "$where has an unknown setting `$key`" } }
+        i += 2
+    }
     root
 }
 
-priv fn yaml_list(doc: yaml.Doc, root: yaml.NodeId, key: str) -> Vec<str> {
+priv fn yaml_list(where: str, doc: yaml.Doc, root: yaml.NodeId, key: str) -> Vec<str> fails { Fail } {
     let out: Vec<str> = []
-    if doc.get(root, key) is .Some(id) {
-        if doc.as_str(id) is .Some(one) { return [one.clone()] }
-        let i = 0
-        while doc.at(id, i) is .Some(item) {
-            if doc.as_str(item) is .Some(s) { out.push(s.clone()) }
-            i += 1
-        }
+    let .Some(id) = doc.get(root, key) else { return out }
+    if doc.as_str(id) is .Some(one) { return [one.clone()] }
+    if !(doc.kind(id) is .Seq) { fail Fail { msg: "`$key` in $where takes one value or a list" } }
+    let i = 0
+    while doc.at(id, i) is .Some(item) {
+        let .Some(s) = doc.as_str(item) else { fail Fail { msg: "`$key` in $where has an item that YAML doesn't read as text; put quotes around the whole item" } }
+        out.push(s.clone())
+        i += 1
     }
     out
 }
 
-priv fn yaml_text(doc: yaml.Doc, root: yaml.NodeId, key: str) -> Option<str> {
-    if doc.get(root, key) is .Some(id) {
-        if doc.as_str(id) is .Some(s) { return .Some(s.clone()) }
-    }
-    .None
+priv fn yaml_text(where: str, doc: yaml.Doc, root: yaml.NodeId, key: str) -> Option<str> fails { Fail } {
+    let .Some(id) = doc.get(root, key) else { return .None }
+    let .Some(s) = doc.as_str(id) else { fail Fail { msg: "`$key` in $where takes one value" } }
+    .Some(s.clone())
 }
 
-priv fn list_or(doc: yaml.Doc, root: yaml.NodeId, key: str, shared: Vec<str>) -> Vec<str> {
-    if doc.get(root, key).is_some() { yaml_list(doc, root, key) } else { shared.clone() }
+priv fn list_or(where: str, doc: yaml.Doc, root: yaml.NodeId, key: str, shared: Vec<str>) -> Vec<str> fails { Fail } {
+    if doc.get(root, key).is_some() { yaml_list(where, doc, root, key)? } else { shared.clone() }
 }
 
 pub fn parse_config(raw: str) -> Config fails { Fail } {
     let where = ".rel/config.yml"
     let doc = yaml_doc(where, raw)?
-    let root = root_of(where, raw, doc, ["build", "artifacts", "publish", "pr", "repository"])?
-    let repository = yaml_text(doc, root, "repository")
+    let root = root_of(where, doc, ["build", "artifacts", "publish", "pr", "repository"])?
+    let repository = yaml_text(where, doc, root, "repository")?
     if repository is .Some(url) {
         if !url.starts_with("https://") || url.ends_with("/") || url.contains(" ") || url.contains(")") {
             fail Fail { msg: "`repository` in $where should look like https://github.example.com/me/project" }
         }
     }
     Config {
-        build: yaml_list(doc, root, "build"),
-        artifacts: yaml_list(doc, root, "artifacts"),
-        publish: yaml_list(doc, root, "publish"),
-        pr: yaml_text(doc, root, "pr"),
+        build: yaml_list(where, doc, root, "build")?,
+        artifacts: yaml_list(where, doc, root, "artifacts")?,
+        publish: yaml_list(where, doc, root, "publish")?,
+        pr: yaml_text(where, doc, root, "pr")?,
         repository,
     }
 }
@@ -100,12 +102,12 @@ pub fn parse_config(raw: str) -> Config fails { Fail } {
 pub fn parse_package(dir: str, raw: str, shared: Config) -> Package fails { Fail } {
     let where = at("", dir, ".rel.yml")
     let doc = yaml_doc(where, raw)?
-    let root = root_of(where, raw, doc, ["name", "version", "prerelease", "tag", "version-files", "build", "artifacts", "publish"])?
-    let .Some(version) = yaml_text(doc, root, "version") else { fail Fail { msg: "$where needs `version: 1.2.3`" } }
-    let name = yaml_text(doc, root, "name") ?? leaf(dir)
+    let root = root_of(where, doc, ["name", "version", "prerelease", "tag", "version-files", "build", "artifacts", "publish"])?
+    let .Some(version) = yaml_text(where, doc, root, "version")? else { fail Fail { msg: "$where needs `version: 1.2.3`" } }
+    let name = yaml_text(where, doc, root, "name")? ?? leaf(dir)
     if name == "" { fail Fail { msg: "$where needs a `name`" } }
-    let tag = yaml_text(doc, root, "tag")
-    let prerelease = yaml_text(doc, root, "prerelease")
+    let tag = yaml_text(where, doc, root, "tag")?
+    let prerelease = yaml_text(where, doc, root, "prerelease")?
     if prerelease is .Some(label) { check_label(label)? }
     Package {
         dir: dir.clone(),
@@ -114,9 +116,9 @@ pub fn parse_package(dir: str, raw: str, shared: Config) -> Package fails { Fail
         name,
         version,
         prerelease,
-        version_files: yaml_list(doc, root, "version-files"),
-        build: list_or(doc, root, "build", shared.build),
-        artifacts: list_or(doc, root, "artifacts", shared.artifacts),
-        publish: list_or(doc, root, "publish", shared.publish),
+        version_files: yaml_list(where, doc, root, "version-files")?,
+        build: list_or(where, doc, root, "build", shared.build)?,
+        artifacts: list_or(where, doc, root, "artifacts", shared.artifacts)?,
+        publish: list_or(where, doc, root, "publish", shared.publish)?,
     }
 }

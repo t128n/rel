@@ -37,7 +37,7 @@ priv fn as_tag(w: Workspace, word: str) -> Option<Release> {
         for prefix in p.prefixes() {
             if !word.starts_with(prefix) { continue }
             let v = word[prefix.len()..].clone()
-            if (semver.Version.parse(v) ?? semver.Version.new(0, 0, 0)).to_str() == v { return .Some(release_at(p, v, word)) }
+            if is_version(v) { return .Some(release_at(p, v, word)) }
         }
     }
     .None

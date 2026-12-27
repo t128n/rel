@@ -4,6 +4,8 @@ priv fn parse_version(text: str) -> semver.Version fails { Fail } {
     try { semver.Version.parse(text)? } catch { _ => fail Fail { msg: "`$text` is not a version like 1.2.3 or 1.2.3-beta.0" } }
 }
 
+pub fn is_version(text: str) -> bool { (semver.Version.parse(text) ?? semver.Version.new(0, 0, 0)).to_str() == text }
+
 pub fn prerelease_label(version: str) -> str {
     let v = semver.Version.parse(version) ?? semver.Version.new(0, 0, 0)
     let pre = v.pre.as_str().to_owned()
@@ -67,6 +69,16 @@ priv fn find_version(line: str, version: str) -> Option<u64> {
     }
 }
 
+priv fn replace_all(text: str, from: str, to: str) -> str {
+    let out = ""
+    let rest = text.clone()
+    while find_version(rest, from) is .Some(at) {
+        out.push("${rest[0..at]}$to")
+        rest = rest[at + from.len()..].clone()
+    }
+    "$out$rest"
+}
+
 priv fn is_version_key(before: str) -> bool {
     let key = ""
     for i in 0..before.len() {
@@ -84,13 +96,11 @@ pub fn set_version(path: str, text: str, from: str, to: str) -> str fails { Fail
     let lines = std.text.split(text, "\n")
     for i in 0..lines.len() {
         let line = lines[i].clone()
-        let hit = find_version(line, from)
-        if hit is .Some(at) {
-            if (marked && line.contains("rel-version")) || (!marked && is_version_key(line[0..at])) {
-                hits += 1
-                lines[i] = "${line[0..at]}$to${line[at + from.len()..]}"
-            }
-        }
+        if marked && !line.contains("rel-version") { continue }
+        let .Some(at) = find_version(line, from) else { continue }
+        if !marked && !is_version_key(line[0..at]) { continue }
+        hits += 1
+        lines[i] = if marked { replace_all(line, from, to) } else { "${line[0..at]}$to${line[at + from.len()..]}" }
     }
     if hits == 0 { fail Fail { msg: "$path has no version $from to update; add a `rel-version` comment on the right line" } }
     if hits > 1 && !marked { fail Fail { msg: "$path has $hits lines that could be the version; add a `rel-version` comment on the right one" } }

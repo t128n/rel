@@ -1,8 +1,8 @@
 namespace rel
 
 priv fn pad(s: str, width: u64) -> str {
-    let out = s.clone()
-    while out.len() < width { out.push(" ") }
+    let out = ""
+    std.text.push_pad_end(mut out, s, width, std.text.Char(' '))
     out
 }
 
@@ -12,7 +12,7 @@ pub fn status() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fai
     let w = load_workspace(open_repo(".")?.root)?
     if w.packages.is_empty() { fail Fail { msg: "no packages yet; start with `rel add \"What changed\"`" } }
     let width = 0
-    for p in w.packages { width = std.num.max(width, p.name.len()) }
+    for p in w.packages { width = std.num.max(width, std.text.char_count(p.name)) }
     let out = ""
     let pending = false
     for p in w.packages {
