@@ -30,8 +30,11 @@ pub fn current_branch(root: str) -> str needs { std.sys.Process } fails { Fail }
     (ref.strip_prefix("refs/heads/") ?? ref).clone()
 }
 
-pub fn open_repo(start: str) -> git.Repo needs { std.sys.Fs } fails { Fail } {
-    try { git.discover(start)? } catch { _ => fail Fail { msg: "this isn't inside a git repository" } }
+pub struct Repo { root: str, prefix: str }
+
+pub fn open_repo(start: str) -> Repo needs { std.sys.Process } fails { Fail } {
+    let root = run(start, ["git", "rev-parse", "--show-toplevel"])?
+    Repo { root, prefix: run(start, ["git", "rev-parse", "--show-prefix"])? }
 }
 
 pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails { Fail } {

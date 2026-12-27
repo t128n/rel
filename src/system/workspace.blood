@@ -2,13 +2,11 @@ namespace rel
 
 pub struct Workspace { base: str, config: Config, packages: Vec<Package>, notes: Vec<Note>, repository: Option<str> = .None }
 
-pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
-    let paths = try { git.index.tracked_under(root, git.index.Options.default())? } catch {
-        _ => run(root, ["git", "ls-files", "--", ".rel.yml", "**/.rel.yml"])?.lines(),
-    }
+pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Process } fails { Fail } {
     let dirs: Vec<str> = []
-    for p in paths {
-        if p == ".rel.yml" { dirs.push("") } else if p.ends_with("/.rel.yml") { dirs.push(p[0..p.len() - 9].clone()) }
+    for p in std.text.split(run(root, ["git", "ls-files", "-z", "--", ".rel.yml", "**/.rel.yml"])?, "\0") {
+        let dir = std.path.parent(p) ?? ""
+        if p != "" && !dirs.contains(dir) { dirs.push(dir.clone()) }
     }
     dirs
 }

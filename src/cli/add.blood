@@ -18,7 +18,7 @@ priv fn starting_version(root: str, prefix: str) -> str needs { std.sys.Process 
     "0.0.0"
 }
 
-priv fn note_dirs(packages: Vec<str>, repo: git.Repo) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+priv fn note_dirs(packages: Vec<str>, repo: Repo) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let here = (repo.prefix.strip_suffix("/") ?? "").clone()
     if packages.is_empty() {
         if nearest(repo.root, here) is .Some(dir) { return [dir] }
