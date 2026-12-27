@@ -15,16 +15,20 @@ pub fn title(releases: [Release]) -> str {
     "Release ${std.text.join(names, ", ")}"
 }
 
-priv fn tags(releases: [Release]) -> Vec<str> { releases.to_vec().map(|r| r.tag.clone()) }
+pub fn tags(releases: [Release]) -> Vec<str> { releases.to_vec().map(|r| r.tag.clone()) }
 
 priv fn room(c: Checkout, i: u64) -> str { std.path.join(c.temp, "$i") }
 
-priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs } fails { Fail } {
-    let dir = r.package.dir.clone()
-    let then = parse_package(dir, read(at(c.src, dir, ".rel.yml"))?, load_config(c.src)?)?
-    if then.version != r.version { fail Fail { msg: "${r.tag} holds version ${then.version}, so it isn't a release made by rel" } }
-    then.publish = r.package.publish.clone()
-    Release { package: then, version: r.version.clone(), tag: r.tag.clone(), items: [] }
+priv fn unfinished(releases: [Release]) -> str { "tagged but not fully published. Fix the problem, then run `rel release ${std.text.join(tags(releases), " ")}`" }
+
+priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let packages = load_workspace(c.src)?.packages
+    let then = packages.find(|p| p.tag(r.version) == r.tag)
+    if then.is_none() { then = packages.find(|p| p.prefixes().any(|x| "$x${r.version}" == r.tag)) }
+    let .Some(p) = then else { fail Fail { msg: "no package had the tag ${r.tag} at that commit" } }
+    if p.version != r.version { fail Fail { msg: "${r.tag} holds version ${p.version}, so it isn't a release made by rel" } }
+    p.publish = r.package.publish.clone()
+    Release { package: p, version: r.version.clone(), tag: r.tag.clone(), items: [] }
 }
 
 priv fn land(c: Checkout, releases: [Release], changed: Vec<str>, start: Shipment) -> str needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
@@ -38,21 +42,26 @@ priv fn land(c: Checkout, releases: [Release], changed: Vec<str>, start: Shipmen
     commit
 }
 
-priv fn publish(c: Checkout, releases: [Release], recipes: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+priv fn publish(c: Checkout, interrupts: std.sys.SignalWatcher, releases: [Release], recipes: str) needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     for i in 0..releases.len() {
         let r = releases[i].clone()
         for name in r.package.publish {
             say("[${r.package.name}] $name")
-            let path = recipe_path(recipes, c.temp, name)?
-            if !run_shown(std.path.join(c.src, r.package.dir), variables(r, room(c, i)), ["sh", path])? {
-                fail Fail { msg: "`$name` failed for ${r.package.name} ${r.version}. It's tagged but not fully published. Fix the problem, then run `rel release ${std.text.join(tags(releases[i..]), " ")}`" }
-            }
+            let done = try {
+                let path = recipe_path(recipes, c.temp, name)?
+                let ok = run_shown(std.path.join(c.src, r.package.dir), variables(r, room(c, i)), ["sh", path])?
+                stop_if_interrupted(interrupts)?
+                ok
+            } catch { Fail { msg } => fail Fail { msg: "$msg. ${r.package.name} ${r.version} is ${unfinished(releases[i..])}" } }
+            if !done { fail Fail { msg: "`$name` failed for ${r.package.name} ${r.version}. It's ${unfinished(releases[i..])}" } }
         }
         say("released ${r.tag}")
     }
 }
 
-priv fn drive(c: Checkout, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+priv fn drive(c: Checkout, interrupts: std.sys.SignalWatcher, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
+    let recipes = if start is .Tagged { c.root } else { c.src }
+    for r in planned { for name in r.package.publish { let _ = recipe_path(recipes, c.temp, name)? } }
     let releases = planned.clone()
     let changed: Vec<str> = []
     match start {
@@ -60,21 +69,16 @@ priv fn drive(c: Checkout, planned: Vec<Release>, start: Shipment) -> str needs 
         .Prepared => {},
         .Tagged => for i in 0..releases.len() { releases[i] = as_tagged(c, releases[i])? },
     }
-    for i in 0..releases.len() { build(c.src, room(c, i), releases[i])? }
+    try {
+        for i in 0..releases.len() { build(c.src, room(c, i), releases[i])? }
+        stop_if_interrupted(interrupts)?
+    } catch { Fail { msg } => fail Fail { msg: if start is .Tagged { "$msg. ${releases[0].tag} is ${unfinished(releases)}" } else { "$msg; nothing was tagged or published" } } }
     let commit = land(c, releases, changed, start)?
-    publish(c, releases, if start is .Tagged { c.root } else { c.src })?
+    publish(c, interrupts, releases, recipes)?
     commit
 }
 
-pub fn ship(root: str, commit: str, releases: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
-    for r in releases {
-        let _ = try { run(root, ["git", "check-ref-format", "refs/tags/${r.tag}"])? } catch { _ => fail Fail { msg: "git doesn't allow a tag called `${r.tag}`" } }
-    }
-    let c = open_checkout(root, commit)?
-    let result = try {
-        for r in releases { for name in r.package.publish { let _ = recipe_path(root, c.temp, name)? } }
-        drive(c, releases, start)?
-    }
-    c.close()
-    result?
+pub fn ship(root: str, commit: str, releases: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
+    for r in releases { check_tag_name(root, r.tag)? }
+    with_checkout(root, commit, |c, interrupts| drive(c, interrupts, releases, start)?)?
 }

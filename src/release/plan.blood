@@ -2,19 +2,19 @@ namespace rel
 
 pub struct Release { package: Package, version: str, tag: str, items: Vec<Item>, base: str = "", since: str = "" }
 
-pub fn next_release(p: Package, w: Workspace) -> Option<Release> needs { std.sys.Fs } fails { Fail } {
+pub fn next_release(p: Package, w: Workspace) -> Option<Release> needs { std.sys.Process } fails { Fail } {
     let items = items_for(p.name, w.notes)
     let .Some(version) = next_version(p.version, items, p.prerelease)? else { return .None }
     let base = p.version.clone()
     if p.prerelease.is_none() && prerelease_label(p.version) != "" {
-        let history = since_stable(read_changelog(w.base, p.dir)?)
+        let history = since_stable(run(w.base, ["git", "show", "HEAD:${at("", p.dir, "CHANGELOG.md")}"]) ?? "")
         for i in history.items { items.push(i.clone()) }
         base = history.stable.clone()
     }
     Option.Some(Release { tag: p.tag(version), version, items, base, package: p.clone() })
 }
 
-pub fn plan(w: Workspace, only: Vec<str>, refs: Map<str, str>) -> Vec<Release> needs { std.sys.Fs } fails { Fail } {
+pub fn plan(w: Workspace, only: Vec<str>, refs: Map<str, str>) -> Vec<Release> needs { std.sys.Process } fails { Fail } {
     let out: Vec<Release> = []
     for p in w.packages {
         if !picked(p.name, only) { continue }
@@ -24,6 +24,17 @@ pub fn plan(w: Workspace, only: Vec<str>, refs: Map<str, str>) -> Vec<Release> n
         }
     }
     out
+}
+
+pub fn check_tag_name(root: str, tag: str) needs { std.sys.Process } fails { Fail } {
+    let _ = try { run(root, ["git", "check-ref-format", "refs/tags/$tag"])? } catch { _ => fail Fail { msg: "git doesn't allow a tag called `$tag`; set `tag` in .rel.yml" } }
+}
+
+pub fn check_tags(root: str, releases: [Release], refs: Map<str, str>) needs { std.sys.Process } fails { Fail } {
+    for r in releases {
+        check_tag_name(root, r.tag)?
+        if ref_sha(refs, "refs/tags/${r.tag}") != "" { fail Fail { msg: "tag ${r.tag} already exists; to continue after it, set `version: ${r.version}` in ${at("", r.package.dir, ".rel.yml")}" } }
+    }
 }
 
 pub fn picked(name: str, only: Vec<str>) -> bool { only.is_empty() || only.contains(name) }
@@ -43,30 +54,46 @@ priv fn entry(r: Release, repository: Option<str>) -> str {
     if url == "" { text } else { "$text[Compare with ${r.base}]($url)\n\n" }
 }
 
+priv struct Edit { path: str, text: str, package: str, from: str, to: str }
+
+priv fn edit_version(mut edits: Vec<Edit>, base: str, p: Package, file: str, to: str) needs { std.sys.Fs } fails { Fail } {
+    let path = std.path.normalize(at(base, p.dir, file))
+    let shown = at("", p.dir, file)
+    let text = read(path)?
+    let done = false
+    for e in edits {
+        if e.path != path { continue }
+        if e.package == p.name { fail Fail { msg: "$file is listed under `version-files` more than once" } }
+        if e.to == p.version { fail Fail { msg: "${e.package} and ${p.name} share $shown, and rel can't tell their versions apart; release them one after the other" } }
+        text = e.text.clone()
+        done = e.from == p.version && e.to == to
+    }
+    if !done { text = set_version(shown, text, p.version, to)? }
+    edits.push(Edit { path, text, package: p.name.clone(), from: p.version.clone(), to: to.clone() })
+}
+
 pub fn prepare(base: str, releases: [Release], notes: [Note], repository: Option<str>) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
-    let paths: Vec<str> = []
-    let texts: Vec<str> = []
+    let edits: Vec<Edit> = []
     let names: Set<str> = Set.new()
     for r in releases {
         let p = r.package.clone()
         names.insert(p.name.clone())
-        let files: Vec<str> = [".rel.yml"]
-        for f in p.version_files { files.push(f.clone()) }
-        for f in files {
-            let path = at(base, p.dir, f)
-            if paths.contains(path) { fail Fail { msg: "$f is listed under `version-files` more than once" } }
-            texts.push(set_version(at("", p.dir, f), read(path)?, p.version, r.version)?)
-            paths.push(path)
-        }
-        paths.push(at(base, p.dir, "CHANGELOG.md"))
-        texts.push(add_to_changelog(read_changelog(base, p.dir)?, p.name, r.version, entry(r, repository)))
+        edit_version(mut edits, base, p, ".rel.yml", r.version)?
+        for f in p.version_files { edit_version(mut edits, base, p, f, r.version)? }
+        let text = add_to_changelog(read_changelog(base, p.dir)?, p.name, r.version, entry(r, repository))
+        edits.push(Edit { path: at(base, p.dir, "CHANGELOG.md"), text, package: p.name.clone(), from: "", to: "" })
     }
-    for i in 0..paths.len() { write(paths[i], texts[i])? }
+    let paths: Vec<str> = []
+    for e in edits {
+        write(e.path, e.text)?
+        paths.push(e.path.clone())
+    }
     for n in notes {
         let left: Vec<Entry> = []
         for e in n.entries { if !names.contains(e.package) { left.push(e.clone()) } }
         if left.len() == n.entries.len() { continue }
         let path = std.path.join(base, n.file)
+        paths.push(path.clone())
         if left.is_empty() { remove(path)? }
         else { write(path, format_note(left, n.text))? }
     }

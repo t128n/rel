@@ -34,7 +34,7 @@ pub fn build(src: str, own: str, r: Release) needs { std.sys.Fs, std.sys.Process
     write(std.path.join(own, "notes.md"), "$text\n")?
     for command in p.build {
         say("[${p.name}] $command")
-        if !run_shown(cwd, variables(r, own), ["sh", "-c", command.clone()])? { fail Fail { msg: "the build of ${p.name} failed at `$command`; nothing was tagged or published" } }
+        if !run_shown(cwd, variables(r, own), ["sh", "-c", command.clone()])? { fail Fail { msg: "the build of ${p.name} failed at `$command`" } }
     }
     collect_artifacts(cwd, p.artifacts, std.path.join(own, "artifacts"))?
 }

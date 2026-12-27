@@ -56,17 +56,23 @@ priv fn target(w: Workspace, words: Vec<str>) -> Target fails { Fail } {
     Target.Tags(tags)
 }
 
-priv fn release_tags(w: Workspace, releases: Vec<Release>, refs: Map<str, str>, consent: Consent) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
+priv fn release_tags(w: Workspace, releases: Vec<Release>, refs: Map<str, str>, consent: Consent) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     for r in releases { if ref_sha(refs, "refs/tags/${r.tag}") == "" { fail Fail { msg: "there's no tag ${r.tag} on origin" } } }
     show(releases, true)
     if !decided(consent)? { return }
-    for r in releases {
-        let _ = run(w.base, ["git", "fetch", "origin", "refs/tags/${r.tag}"])?
-        let _ = ship(w.base, ref_sha(refs, "refs/tags/${r.tag}"), [r.clone()], .Tagged)?
+    for i in 0..releases.len() {
+        let tag = releases[i].tag.clone()
+        try {
+            let _ = run(w.base, ["git", "fetch", "origin", "refs/tags/$tag"])?
+            let _ = ship(w.base, ref_sha(refs, "refs/tags/$tag"), [releases[i].clone()], .Tagged)?
+        } catch { Fail { msg } => {
+            if i + 1 == releases.len() { fail Fail { msg } }
+            fail Fail { msg: "$msg. rel didn't get to the rest, so then run `rel release ${std.text.join(tags(releases[i + 1..]), " ")}`" }
+        } }
     }
 }
 
-priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, consent: Consent) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
+priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, consent: Consent) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     let branch = current_branch(w.base)?
     let head = head_commit(w.base)?
     if run(w.base, ["git", "status", "--porcelain", "--", ".rel", ":(glob)**/.rel.yml"])? != "" {
@@ -89,17 +95,17 @@ priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, cons
     }
 
     if pending.is_empty() { fail Fail { msg: "nothing to release; add a note with `rel add`" } }
-    for r in pending { if ref_sha(refs, "refs/tags/${r.tag}") != "" { fail Fail { msg: "tag ${r.tag} already exists" } } }
+    check_tags(w.base, pending, refs)?
     show(pending, false)
     if !decided(consent)? { return }
     let sha = ship(w.base, head, pending, .Pending { notes: w.notes.clone(), branch, repository: linked.repository.clone() })?
     try {
-        let _ = run(w.base, ["git", "fetch", "--tags", "origin"])?
+        let _ = run(w.base, ["git", "fetch", "origin"])?
         let _ = run(w.base, ["git", "merge", "--ff-only", sha])?
     } catch { Fail { msg } => say("couldn't update your branch, so run `git pull` to get the release commit: $msg") }
 }
 
-pub fn release(targets: Vec<str>, consent: Consent) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
+pub fn release(targets: Vec<str>, consent: Consent) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     let w = load_workspace(open_repo(".")?.root)?
     let chosen = target(w, targets)?
     let refs = remote_refs(w.base)?

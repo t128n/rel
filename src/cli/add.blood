@@ -41,22 +41,34 @@ priv fn note_dirs(packages: Vec<str>, repo: git.Repo) -> Vec<str> needs { std.sy
     dirs
 }
 
+priv fn first_settings(root: str, dir: str) -> str needs { std.sys.Process } {
+    let name = leaf(if dir == "" { root } else { dir })
+    let version = starting_version(root, "$name@")
+    if dir != "" { return "version: $version\n" }
+    if version == "0.0.0" { version = starting_version(root, "v") }
+    "name: ${if is_plain(name) { name.clone() } else { std.text.fmt_quoted(name) }}\nversion: $version\n"
+}
+
 pub fn add(text: str, kind: Kind, packages: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let repo = open_repo(".")?
     let root = repo.root.clone()
     let staged: Vec<str> = []
     let entries: Vec<Entry> = []
+    let made: Vec<(Package, str)> = []
     for dir in note_dirs(packages, repo)? {
         let path = at(root, dir, ".rel.yml")
-        if !exists(path) {
-            let version = starting_version(root, "${if dir == "" { leaf(root) } else { leaf(dir) }}@")
-            if version == "0.0.0" && dir == "" { version = starting_version(root, "v") }
-            write(path, if dir == "" { "name: ${leaf(root)}\nversion: $version\n" } else { "version: $version\n" })?
-            say("made ${at("", dir, ".rel.yml")}, starting from $version")
-        }
-        let p = parse_package(dir, read(path)?, load_config(root)?)?
+        let known = exists(path)
+        let raw = if known { read(path)? } else { first_settings(root, dir) }
+        let p = parse_package(dir, raw, load_config(root)?)?
+        let taken = entries.any(|e| e.package == p.name) || (!known && load_workspace(root)?.packages.any(|other| other.name == p.name))
+        if taken { fail Fail { msg: "there's another package called `${p.name}`; make ${at("", dir, ".rel.yml")} with its own `name` and `version` first" } }
         entries.push(Entry { package: p.name.clone(), kind })
         staged.push(path)
+        if !known { made.push((p, raw)) }
+    }
+    for (p, raw) in made {
+        write(at(root, p.dir, ".rel.yml"), raw)?
+        say("made ${at("", p.dir, ".rel.yml")}, starting from ${p.version}")
     }
     let folder = std.path.join(root, ".rel")
     make_dir(folder)?
