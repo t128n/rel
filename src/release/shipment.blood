@@ -2,20 +2,10 @@ namespace rel
 
 pub const LOCAL: str = "Rel: local"
 
-pub enum Landing {
-    Commit { branch: str, changed: Vec<str> },
-    Tags,
-    Nothing,
-}
-
 pub enum Shipment {
     Pending { notes: Vec<Note>, branch: str, repository: Option<str> },
     Prepared,
     Tagged,
-    Building { landing: Landing },
-    Built { landing: Landing },
-    Publishing { commit: str, recipes: str },
-    Released { commit: str },
 }
 
 pub fn title(releases: [Release]) -> str {
@@ -25,11 +15,7 @@ pub fn title(releases: [Release]) -> str {
     "Release ${std.text.join(names, ", ")}"
 }
 
-priv fn tags(releases: [Release]) -> Vec<str> {
-    let out: Vec<str> = []
-    for r in releases { out.push(r.tag.clone()) }
-    out
-}
+priv fn tags(releases: [Release]) -> Vec<str> { releases.to_vec().map(|r| r.tag.clone()) }
 
 priv fn room(c: Checkout, i: u64) -> str { std.path.join(c.temp, "$i") }
 
@@ -41,19 +27,12 @@ priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs } fails
     Release { package: then, version: r.version.clone(), tag: r.tag.clone(), items: [] }
 }
 
-priv fn land(c: Checkout, releases: [Release], landing: Landing) -> str needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
-    let commit = match landing {
-        .Commit { branch, changed } => {
-            let made = commit(c.src, changed, "${title(releases)}\n\n$LOCAL")?
-            push(c.root, made, tags(releases), Option.Some(branch.clone()))?
-            made
-        },
-        .Tags => {
-            let head = head_commit(c.src)?
-            push(c.root, head, tags(releases), Option.None)?
-            head
-        },
-        .Nothing => return head_commit(c.src)?,
+priv fn land(c: Checkout, releases: [Release], changed: Vec<str>, start: Shipment) -> str needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let commit = if start is .Pending { .. } { commit(c.src, changed, "${title(releases)}\n\n$LOCAL")? } else { head_commit(c.src)? }
+    match start {
+        .Pending { branch, .. } => push(c.root, commit, tags(releases), Option.Some(branch.clone()))?,
+        .Prepared => push(c.root, commit, tags(releases), Option.None)?,
+        .Tagged => return commit,
     }
     for r in releases { say("tagged ${r.tag}") }
     commit
@@ -65,7 +44,7 @@ priv fn publish(c: Checkout, releases: [Release], recipes: str) needs { std.sys.
         for name in r.package.publish {
             say("[${r.package.name}] $name")
             let path = recipe_path(recipes, c.temp, name)?
-            if !run_shown(folder(c.src, r.package.dir), variables(r, room(c, i)), ["sh", path])? {
+            if !run_shown(std.path.join(c.src, r.package.dir), variables(r, room(c, i)), ["sh", path])? {
                 fail Fail { msg: "`$name` failed for ${r.package.name} ${r.version}. It's tagged but not fully published. Fix the problem, then run `rel release ${std.text.join(tags(releases[i..]), " ")}`" }
             }
         }
@@ -75,33 +54,16 @@ priv fn publish(c: Checkout, releases: [Release], recipes: str) needs { std.sys.
 
 priv fn drive(c: Checkout, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let releases = planned.clone()
-    let state = start.clone()
-    loop {
-        state = match state {
-            .Pending { notes, branch, repository } => {
-                let changed = prepare(c.src, releases, notes, repository)?
-                Shipment.Building { landing: Landing.Commit { branch: branch.clone(), changed } }
-            },
-            .Prepared => Shipment.Building { landing: Landing.Tags },
-            .Tagged => {
-                for i in 0..releases.len() { releases[i] = as_tagged(c, releases[i])? }
-                Shipment.Building { landing: Landing.Nothing }
-            },
-            .Building(landing) => {
-                for i in 0..releases.len() { build(c.src, room(c, i), releases[i])? }
-                Shipment.Built { landing: landing.clone() }
-            },
-            .Built(landing) => {
-                let commit = land(c, releases, landing)?
-                Shipment.Publishing { commit, recipes: if landing is .Nothing { c.root.clone() } else { c.src.clone() } }
-            },
-            .Publishing { commit, recipes } => {
-                publish(c, releases, recipes)?
-                Shipment.Released { commit: commit.clone() }
-            },
-            .Released(commit) => return commit.clone(),
-        }
+    let changed: Vec<str> = []
+    match start {
+        .Pending { notes, repository, .. } => changed = prepare(c.src, releases, notes, repository)?,
+        .Prepared => {},
+        .Tagged => for i in 0..releases.len() { releases[i] = as_tagged(c, releases[i])? },
     }
+    for i in 0..releases.len() { build(c.src, room(c, i), releases[i])? }
+    let commit = land(c, releases, changed, start)?
+    publish(c, releases, if start is .Tagged { c.root } else { c.src })?
+    commit
 }
 
 pub fn ship(root: str, commit: str, releases: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
