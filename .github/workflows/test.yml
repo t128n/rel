@@ -12,13 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/blood
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            ~/.cache/blood/objs
-            ~/.cache/blood/toolchain
-            ~/.cache/blood/v1/pkgs
-          key: blood-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.lock') }}
       - run: tools/build.sh
       - run: blood check
       - run: blood lint
