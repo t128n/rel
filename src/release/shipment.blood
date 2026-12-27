@@ -21,10 +21,19 @@ priv fn room(c: Checkout, i: u64) -> str { std.path.join(c.temp, "$i") }
 
 priv fn unfinished(releases: [Release]) -> str { "tagged but not fully published. Fix the problem, then run `rel release ${std.text.join(tags(releases), " ")}`" }
 
-priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+priv fn package_at(c: Checkout, r: Release) -> Option<Package> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let path = at(c.src, r.package.dir, ".rel.yml")
+    if exists(path) {
+        let same = parse_package(r.package.dir, read(path)?, load_config(c.src)?)?
+        if same.prefixes().any(|x| "$x${r.version}" == r.tag) { return .Some(same) }
+    }
     let packages = load_workspace(c.src)?.packages
-    let then = packages.find(|p| p.tag(r.version) == r.tag)
-    if then.is_none() { then = packages.find(|p| p.prefixes().any(|x| "$x${r.version}" == r.tag)) }
+    let exact = packages.find(|p| p.tag(r.version) == r.tag)
+    if exact.is_some() { exact } else { packages.find(|p| p.prefixes().any(|x| "$x${r.version}" == r.tag)) }
+}
+
+priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let then = try { package_at(c, r)? } catch { Fail { msg } => fail Fail { msg: "the commit of ${r.tag} can't be released again, so release a new version. $msg" } }
     let .Some(p) = then else { fail Fail { msg: "no package had the tag ${r.tag} at that commit" } }
     if p.version != r.version { fail Fail { msg: "${r.tag} holds version ${p.version}, so it isn't a release made by rel" } }
     p.publish = r.package.publish.clone()
@@ -49,6 +58,7 @@ priv fn publish(c: Checkout, interrupts: std.sys.SignalWatcher, releases: [Relea
             say("[${r.package.name}] $name")
             let done = try {
                 let path = recipe_path(recipes, c.temp, name)?
+                stop_if_interrupted(interrupts)?
                 let ok = run_shown(std.path.join(c.src, r.package.dir), variables(r, room(c, i)), ["sh", path])?
                 stop_if_interrupted(interrupts)?
                 ok

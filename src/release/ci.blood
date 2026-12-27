@@ -33,13 +33,18 @@ priv fn prepare_pr(c: Checkout, w: Workspace, releases: [Release], recipe: str, 
     if !run_shown(c.src, vars, ["sh", script])? { fail Fail { msg: "`$recipe` couldn't open the release PR" } }
 }
 
-priv fn withdraw_pr(w: Workspace, sha: str, head: str) needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
-    let _ = run(w.base, ["git", "fetch", "-q", "origin", "refs/heads/$PR_BRANCH"])?
-    try { let _ = run(w.base, ["git", "merge-base", "--is-ancestor", "$sha^", head.clone()])? } catch {
-        Fail { .. } => return say("nothing pending; $PR_BRANCH doesn't start from this branch, so it stays"),
-    }
-    let _ = run(w.base, ["git", "push", "--force-with-lease=refs/heads/$PR_BRANCH:$sha", "origin", ":refs/heads/$PR_BRANCH"])?
-    say("nothing pending, so rel removed $PR_BRANCH")
+priv fn withdraw_pr(w: Workspace, sha: str, head: str) needs { std.sys.Process, std.sys.Stdio } {
+    try {
+        let fetch: Vec<str> = ["git", "fetch", "-q"]
+        if run(w.base, ["git", "rev-parse", "--is-shallow-repository"])? == "true" { fetch.push("--unshallow") }
+        for a in ["origin", "refs/heads/$PR_BRANCH"] { fetch.push(a.clone()) }
+        let _ = run(w.base, fetch)?
+        if run(w.base, ["git", "merge-base", head.clone(), "$sha^"])? != run(w.base, ["git", "rev-parse", "$sha^"])? {
+            return say("nothing pending; $PR_BRANCH doesn't start from this branch, so it stays")
+        }
+        let _ = run(w.base, ["git", "push", "--force-with-lease=refs/heads/$PR_BRANCH:$sha", "origin", ":refs/heads/$PR_BRANCH"])?
+        say("nothing pending, so rel removed $PR_BRANCH")
+    } catch { Fail { msg } => say("nothing pending, but rel couldn't remove $PR_BRANCH: $msg") }
 }
 
 pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
@@ -69,7 +74,7 @@ pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sy
     let pending = plan(w, [], refs)?
     if pending.is_empty() {
         let old = ref_sha(refs, "refs/heads/$PR_BRANCH")
-        if old == "" { say("nothing pending") } else { withdraw_pr(w, old, head)? }
+        if old == "" { say("nothing pending") } else { withdraw_pr(w, old, head) }
         return
     }
     check_tags(w.base, pending, refs)?

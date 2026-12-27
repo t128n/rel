@@ -58,7 +58,7 @@ priv struct Edit { path: str, text: str, package: str, from: str, to: str }
 
 priv fn edit_version(mut edits: Vec<Edit>, base: str, p: Package, file: str, to: str) needs { std.sys.Fs } fails { Fail } {
     let path = std.path.normalize(at(base, p.dir, file))
-    let shown = at("", p.dir, file)
+    let shown = std.path.normalize(at("", p.dir, file))
     let text = read(path)?
     let done = false
     for e in edits {
@@ -66,7 +66,9 @@ priv fn edit_version(mut edits: Vec<Edit>, base: str, p: Package, file: str, to:
         if e.package == p.name { fail Fail { msg: "$file is listed under `version-files` more than once" } }
         if e.to == p.version { fail Fail { msg: "${e.package} and ${p.name} share $shown, and rel can't tell their versions apart; release them one after the other" } }
         text = e.text.clone()
-        done = e.from == p.version && e.to == to
+        if e.from != p.version { continue }
+        if e.to != to { fail Fail { msg: "${e.package} and ${p.name} share $shown and both have version ${p.version}, but they would move to ${e.to} and $to; give their notes the same kind" } }
+        done = true
     }
     if !done { text = set_version(shown, text, p.version, to)? }
     edits.push(Edit { path, text, package: p.name.clone(), from: p.version.clone(), to: to.clone() })

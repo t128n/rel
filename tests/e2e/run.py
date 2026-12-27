@@ -295,7 +295,7 @@ def a_recipe_that_cannot_be_fetched_stops_the_release_before_the_build():
 
 @case
 def the_github_recipes_talk_to_the_host_of_origin():
-    for url, known, host in (("https://github.com/me/x", "github.com", "github.com"), ("git@acme.ghe.com:me/x.git", "github.com acme.ghe.com", "acme.ghe.com"),
+    for url, known, host in (("https://github.com/me/x", "github.com", "github.com"), ("git@acme.ghe.com:me/x.git", "github.com acme.ghe.com", "acme.ghe.com"), ("git@github.com:/me/x.git", "github.com", "github.com"),
                              ("ssh://git@git.acme.com:2222/me/x", "git.acme.com", "git.acme.com"), ("https://u:p@git.acme.com:8443/me/x", "git.acme.com", "git.acme.com"),
                              ("ssh://git@ssh.github.com:443/me/x", "github.com", "github.com"), ("git@work:me/x", "github.com", ""), ("/srv/x.git", "github.com", "")):
         r = Repo(); r.git("remote", "set-url", "origin", url); r.write("body", "x")
@@ -397,7 +397,7 @@ def a_recipe_that_is_not_committed_stops_the_release_before_the_tag():
 
 @case
 def an_interrupted_build_leaves_nothing_behind():
-    for build in ("touch $STARTED; sleep 9", "trap : INT; touch $STARTED; sleep 9; exit 0"):
+    for build in ("touch $STARTED; while :; do sleep 0.1; done", 'trap "exit 0" INT; touch $STARTED; while :; do sleep 0.1; done'):
         r = Repo(extra=f"build: '{build}'\n"); r.rel("add", "-p", "api", "Fix login"); r.push(); before = r.state(); started = r.t + "/started"
         p = subprocess.Popen([REL, "release", "--yes"], cwd=r.w, env={**r.env, "STARTED": started}, stderr=subprocess.PIPE, text=True, start_new_session=True)
         while not os.path.exists(started): time.sleep(0.02)
@@ -466,6 +466,57 @@ def the_macos_build_runs_only_for_an_untagged_version():
 @case
 def the_version_and_the_help_go_to_standard_output():
     for a, b in (("--version", "rel "), ("--help", "rel: notes in")): said = subprocess.run([REL, a], capture_output=True, text=True); assert said.returncode == 0 and said.stdout.startswith(b) and said.stderr == "", said
+
+
+@case
+def an_interrupted_push_runs_no_recipe():
+    r = Repo(config="publish: go\n"); r.write(".rel/recipes/go.sh", 'touch "$OUT"\n'); r.rel("add", "-p", "api", "Fix login"); r.push(); started, out = r.t + "/started", r.t + "/out"
+    hook = r.remote + "/hooks/post-receive"; open(hook, "w").write(f"#!/bin/sh\ntouch {started}; sleep 1\n"); os.chmod(hook, 0o755)
+    p = subprocess.Popen([REL, "release", "--yes"], cwd=r.w, env={**r.env, "OUT": out}, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    while not os.path.exists(started): time.sleep(0.02)
+    os.killpg(p.pid, signal.SIGINT); said = p.communicate(timeout=8)[1]
+    assert p.returncode == 1 and "`rel release api@1.0.1`" in said and "api@1.0.1" in r.refs() and not os.path.exists(out), said
+
+
+@case
+def a_retry_ignores_other_packages_and_explains_a_commit_it_cannot_use():
+    def tagged(broken):
+        r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("release", "--yes", ok=False, fail="npm"); r.git("pull", "-q")
+        good = r.read(broken); r.write(broken, good + "build:\n  - echo a: b\n" if "build:" not in good else good.replace("build: ", "build:\n  - echo a: b\n  - ")); r.push(); r.git("tag", "-f", "api@1.0.1"); r.git("push", "-qf", "origin", "api@1.0.1"); r.write(broken, good); r.push(); return r
+    r = tagged("web/.rel.yml"); assert "released api@1.0.1" in r.rel("release", "api@1.0.1", "--yes")
+    said = tagged("api/.rel.yml").rel("release", "api@1.0.1", "--yes", ok=False); assert "the commit of api@1.0.1 can't be released again" in said and "put quotes" in said, said
+
+
+@case
+def three_packages_can_share_a_version_file():
+    r = Repo(config=None); r.write("versions", "api=1.0.0 # rel-version\nmid=2.0.0 # rel-version\nweb=1.0.0 # rel-version\n")
+    for p, v in (("api", "1.0.0"), ("mid", "2.0.0"), ("web", "1.0.0")): r.write(f"{p}/.rel.yml", f"version: {v}\nversion-files: ../versions\n")
+    r.rel("add", "-p", "api", "-p", "mid", "-p", "web", "Fix login"); r.push()
+    r.rel("add", "-f", "-p", "web", "Add retries"); r.push(); before = r.state(); assert "would move to 1.0.1 and 1.1.0" in r.rel("release", "--yes", ok=False) and r.state() == before
+    r.git("rm", "-q", ".rel/web-add-retries.md"); r.push(); r.rel("release", "--yes"); assert r.read("versions") == "api=1.0.1 # rel-version\nmid=2.0.1 # rel-version\nweb=1.0.1 # rel-version\n"
+
+
+@case
+def a_release_branch_that_cannot_be_removed_does_not_fail_ci():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("ci"); r.merge_pr(); subprocess.run(["git", "-C", r.remote, "config", "receive.denyDeletes", "true"], check=True)
+    assert "couldn't remove rel/release" in r.rel("ci") and "api@1.0.1" in r.releases() and "couldn't remove rel/release" in r.rel("ci")
+
+
+@case
+def a_shallow_clone_removes_the_release_branch_too():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("ci"); r.git("rm", "-q", ".rel/api-fix-login.md"); r.push()
+    r.w = r.t + "/shallow"; subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + r.remote, r.w], check=True, env=r.env)
+    assert r.git("rev-parse", "--is-shallow-repository") == "true"; r.rel("ci"); assert "rel/release" not in r.refs()
+
+
+@case
+def rel_add_finds_the_repository_from_hooks_and_odd_folders():
+    said = subprocess.run([REL], cwd=TMP, capture_output=True, text=True); assert said.returncode == 1 and "isn't inside a git repository" in said.stderr, said
+    r = Repo(); tree = r.t + "/tree"; r.git("worktree", "add", "-q", tree, "-b", "topic"); hook = r.w + "/.git/hooks/pre-commit"
+    open(hook, "w").write(f"#!/bin/sh\ncd api && {REL} add hooked\n"); os.chmod(hook, 0o755); open(tree + "/y", "w").write("y")
+    git = lambda *a: subprocess.run(["git", "-C", tree, *a], check=True, capture_output=True, text=True, env=r.env).stdout
+    git("add", "y"); git("commit", "-qm", "y"); assert git("show", "--format=", "--name-only").split() == [".rel/api-hooked.md", "y"] and git("status", "--porcelain") == ""
+    r = Repo(); odd = r.t + "/trail "; os.rename(r.w, odd); r.w = odd; r.rel("add", "-p", "api", "x"); assert "api-x.md" in os.listdir(odd + "/.rel")
 
 
 def attempt(f):

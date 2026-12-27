@@ -33,8 +33,12 @@ pub fn current_branch(root: str) -> str needs { std.sys.Process } fails { Fail }
 pub struct Repo { root: str, prefix: str }
 
 pub fn open_repo(start: str) -> Repo needs { std.sys.Process } fails { Fail } {
-    let root = run(start, ["git", "rev-parse", "--show-toplevel"])?
-    Repo { root, prefix: run(start, ["git", "rev-parse", "--show-prefix"])? }
+    let argv: Vec<str> = ["env", "-u", "GIT_DIR", "-u", "GIT_WORK_TREE", "git", "rev-parse", "--show-toplevel", "--show-prefix", "--is-inside-work-tree"]
+    let out = try { run(start, argv)? } catch {
+        Fail { msg } => fail Fail { msg: if msg.contains("not a git repository") { "this isn't inside a git repository" } else { replace_all(msg, "`env -u`", "`git rev-parse`") } },
+    }
+    let lines = std.text.split(out, "\n")
+    Repo { root: lines[0].clone(), prefix: lines[1].clone() }
 }
 
 pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails { Fail } {
