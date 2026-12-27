@@ -9,6 +9,7 @@ priv fn note_link(base: str, repository: str, file: str) -> str needs { std.sys.
 pub fn with_links(w: Workspace) -> Workspace needs { std.sys.Process, std.sys.Stdio } {
     let out = w.clone()
     out.repository = if w.config.repository is .Some(url) { Option.Some(url.clone()) } else { repository_url(run(w.base, ["git", "config", "--get", "remote.origin.url"]) ?? "") }
+    if out.repository.is_none() { out.repository = repository_url(run(w.base, ["git", "remote", "get-url", "origin"]) ?? "") }
     let .Some(url) = out.repository.clone() else { return out }
     if w.notes.is_empty() { return out }
     if (run(w.base, ["git", "rev-parse", "--is-shallow-repository"]) ?? "") != "false" {

@@ -1,6 +1,6 @@
 namespace rel
 
-@derive(Copy, Eq) pub enum Consent { Ask, Given, DryRun }
+@derive(Copy) pub enum Consent { Ask, Given, DryRun }
 
 pub enum Command {
     Status,

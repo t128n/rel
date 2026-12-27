@@ -7,7 +7,7 @@
 You need the Blood version that `package.blood` pins as `toolchain`, and Clang 16 or later. The end-to-end tests also need `git`, `jq`, `node`, and Python 3.
 
 ```sh
-blood pkg lock
+blood pkg fetch
 blood check
 blood lint
 blood test
@@ -34,6 +34,7 @@ The code follows the [Blood style guide](https://github.com/anomalyco/blood/blob
 - Put unit tests next to the code, as `version_tests.blood` for `version.blood`.
 - Write `let x = ...` without a type, unless the compiler asks for one.
 - Keep `src/model` free of files and processes, so that its tests need neither.
+- After you change `deps` in `package.blood`, run `blood pkg lock` and commit `package.lock`. The builds refuse a lock file that doesn't match.
 - If `rel` needs a new kind of system access, add it to `caps` in `package.blood`.
 
 ## Describe your change

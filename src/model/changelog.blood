@@ -6,8 +6,7 @@ priv fn is_prose(line: str) -> bool {
     if line == "" || line.starts_with(" ") || line.starts_with("\t") { return false }
     for mark in ["```", "~~~", "|", ">", "#", "<", "- ", "* ", "+ ", "---", "==="] { if line.starts_with(mark) { return false } }
     if line.starts_with("[") && line.contains("]:") { return false }
-    let i = 0
-    while i < line.len() && line.byte(i) >= '0' && line.byte(i) <= '9' { i += 1 }
+    let i = line.skip_bytes(0, |b| std.text.is_ascii_digit(b))
     i == 0 || !(line[i..].starts_with(". ") || line[i..].starts_with(") "))
 }
 
@@ -51,15 +50,27 @@ pub fn prepared_version(changelog: str) -> str {
     ""
 }
 
+pub fn keep_line_ends(old: str, text: str) -> str { if old.contains("\r\n") { text.replace("\n", "\r\n") } else { text.clone() } }
+
+priv fn release_heading(line: str) -> Option<str> {
+    let level = if line.starts_with("## ") { 3 } else if line.starts_with("# ") { 2 } else { return .None }
+    let word = line[level..].trim().clone()
+    word = word[0..word.find(" ") ?? word.len()].clone()
+    if word.starts_with("[") { word = word[1..word.find("]") ?? word.len()].clone() }
+    if word.starts_with("v") && is_version(word[1..]) { word = word[1..].clone() }
+    if level == 2 && !is_version(word) { .None } else { .Some(word) }
+}
+
 pub fn add_to_changelog(old: str, name: str, version: str, body: str) -> str {
-    let rest = ""
-    for line in old.lines() { if !line.starts_with(MARK) { rest.push("$line\n") } }
+    let above = ""
+    let below = ""
+    for line in old.lines() {
+        if line.starts_with(MARK) { continue }
+        if below != "" || release_heading(line).is_some() { below.push("$line\n") } else { above.push("$line\n") }
+    }
     let entry = "$MARK$version -->\n## $version\n\n$body"
-    if rest.trim().len() == 0 { return "# $name\n\n$entry" }
-    if rest.starts_with("## ") { return "$entry$rest" }
-    let at = rest.find("\n## ") ?? rest.len()
-    if at == rest.len() { return "${rest.trim()}\n\n$entry" }
-    "${rest[0..at + 1]}$entry${rest[at + 1..]}"
+    if above.trim() == "" && below == "" { above = "# $name\n\n" } else if below == "" { above = "${above.trim()}\n\n" }
+    keep_line_ends(old, "$above$entry$below")
 }
 
 priv fn section_kind(title: str) -> Option<Kind> {
@@ -72,17 +83,18 @@ pub fn since_stable(changelog: str) -> History {
     let out = History { stable: "", items: [] }
     let kind: Option<Kind> = .None
     let open = false
+    let released = false
     for line in changelog.lines() {
-        if line.starts_with("## ") {
-            let version = line[3..].trim().clone()
-            if prerelease_label(version) == "" {
-                out.stable = version
+        if release_heading(line) is .Some(version) {
+            released = is_version(version)
+            if released && prerelease_label(version) == "" {
+                out.stable = version.clone()
                 break
             }
             kind = .None
             open = false
         } else if line.starts_with("### ") {
-            kind = section_kind(line.trim())
+            kind = if released { section_kind(line.trim()) } else { .None }
             open = false
         } else if kind is .Some(k) {
             if line.starts_with("- ") {
@@ -94,14 +106,16 @@ pub fn since_stable(changelog: str) -> History {
             } else { open = false }
         }
     }
-    for i in 0..out.items.len() { out.items[i].text = out.items[i].text.trim().clone() }
+    let items: Vec<Item> = []
+    for i in out.items { if i.text.trim() != "" { items.push(Item { kind: i.kind, text: i.text.trim().clone() }) } }
+    out.items = items
     out
 }
 
 pub fn changelog_entry(text: str, version: str) -> Option<str> {
     let entry: Option<str> = .None
     for line in text.lines() {
-        if line.starts_with("## ") {
+        if release_heading(line).is_some() {
             if entry.is_some() { break }
             if line.trim() == "## $version" { entry = .Some("") }
         } else if entry is .Some(t) { entry = .Some("$t$line\n") }

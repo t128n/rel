@@ -2,13 +2,11 @@ namespace rel
 
 pub struct Workspace { base: str, config: Config, packages: Vec<Package>, notes: Vec<Note>, repository: Option<str> = .None }
 
-pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
-    let paths = try { git.index.tracked_under(root, git.index.Options.default())? } catch {
-        _ => run(root, ["git", "ls-files", "--", ".rel.yml", "**/.rel.yml"])?.lines(),
-    }
+pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Process } fails { Fail } {
     let dirs: Vec<str> = []
-    for p in paths {
-        if p == ".rel.yml" { dirs.push("") } else if p.ends_with("/.rel.yml") { dirs.push(p[0..p.len() - 9].clone()) }
+    for p in std.text.split(run(root, ["git", "ls-files", "-z", "--", ".rel.yml", "**/.rel.yml"])?, "\0") {
+        let dir = std.path.parent(p) ?? ""
+        if p != "" && !dirs.contains(dir) { dirs.push(dir.clone()) }
     }
     dirs
 }
@@ -21,12 +19,11 @@ pub fn load_config(base: str) -> Config needs { std.sys.Fs } fails { Fail } {
 priv fn load_notes(base: str) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
     let folder = std.path.join(base, ".rel")
     if !exists(folder) { return [] }
-    let names: Vec<str> = []
     let files = try { std.sys.Fs.list(folder)? } catch { e => fail io_fail(e) }
-    for f in files { if f.name.ends_with(".md") { names.push(f.name.clone()) } }
-    names.sort()
     let notes: Vec<Note> = []
-    for n in names { notes.push(parse_note(".rel/$n", read(std.path.join(folder, n))?)?) }
+    for f in files {
+        if f.name.ends_with(".md") { notes.push(parse_note(".rel/${f.name}", read(std.path.join(folder, f.name))?)?) }
+    }
     notes
 }
 

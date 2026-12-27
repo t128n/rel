@@ -32,3 +32,23 @@ test "a stable release collects the prereleases since the last one" {
     assert history.stable == "1.2.0" && history.items.len() == 3
     assert changelog_text(history.items) == "### Features\n\n- One ([#1](u))\n- Uno\n\n### Fixes\n\n- Two\n\n  ```\n  ## 1.0.0\n  ```\n\n  ([#2](u))\n\n"
 }
+
+test "a new entry goes above the last release, whoever wrote it" {
+    let body = "### Fixes\n\n- new\n\n"
+    let entry = "<!-- rel 1.1.0 -->\n## 1.1.0\n\n$body"
+    assert add_to_changelog("# api\n\nAll changes.\n", "api", "1.1.0", body) == "# api\n\nAll changes.\n\n$entry"
+    for old in ["## 1.0.0\n\n- old\n", "# [1.0.0](u) (2020-01-01)\n\n- old\n", "# 1.0.0 (2020-01-01)\n\n- old\n"] {
+        assert add_to_changelog(old, "api", "1.1.0", body) == "$entry$old"
+        assert add_to_changelog("# api\n\n$old", "api", "1.1.0", body) == "# api\n\n$entry$old"
+        assert changelog_entry("$entry$old", "1.1.0") == Option.Some("### Fixes\n\n- new")
+    }
+    assert add_to_changelog("# api\r\n\r\n## 1.0.0\r\n", "api", "1.1.0", "x\n\n") == "# api\r\n\r\n<!-- rel 1.1.0 -->\r\n## 1.1.0\r\n\r\nx\r\n\r\n## 1.0.0\r\n"
+}
+
+test "the last stable version is found in headings that people wrote" {
+    let beta = "## 1.3.0-beta.0\n\n### Breaking changes\n\n- One\n- \n\n"
+    for heading in ["## 1.2.0", "## [1.2.0] - 2020-01-01", "## v1.2.0 (2020-01-01)", "# [1.2.0](u)", "## [Unreleased]\n\n### Fixes\n\n- Draft\n\n## 1.2.0"] {
+        let history = since_stable("$beta$heading\n\n### Fixes\n\n- Old\n")
+        assert history.stable == "1.2.0" && changelog_text(history.items) == "### Breaking changes\n\n- One\n\n"
+    }
+}

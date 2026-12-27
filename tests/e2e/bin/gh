@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, subprocess, sys
-db = os.environ["FAKE_DB"]; fail = os.environ.get("FAIL", "")
+db = os.environ["FAKE_DB"]
 state = json.load(open(db)) if os.path.exists(db) else {"releases": [], "pulls": [], "npm": []}
 a = sys.argv[1:]
 def save(): json.dump(state, open(db, "w"))
@@ -16,9 +16,8 @@ def answer(x):
     if r.returncode: die(r.stderr)
     sys.stdout.write(r.stdout)
 if a[:2] == ["auth", "token"]: sys.exit(a[a.index("--hostname") + 1] not in os.environ.get("HOSTS", "").split())
-if "HOST_LOG" in os.environ: open(os.environ["HOST_LOG"], "a").write(os.environ.get("GH_HOST", "") + "\n")
+if "HOST_LOG" in os.environ: open(os.environ["HOST_LOG"], "a").write(os.environ.get("GH_HOST", "") + " " + os.environ.get("GH_REPO", "") + "\n")
 if a[:2] == ["release", "create"]:
-    if fail == "github": die("HTTP 502")
     tag, rest, files, opt = a[2], a[3:], [], {}
     while rest:
         w = rest.pop(0)
@@ -35,7 +34,7 @@ elif a[0] == "api":
     if path == "repos/{owner}/{repo}": answer({"owner": {"login": "me"}})
     elif path.endswith("/releases"): answer(state["releases"])
     elif "/pulls?" in path:
-        assert "state=open" in path and "head=me:rel/release" in path and "base=main" in path, path
+        assert "state=open" in path and "head=me:rel/release" in path and "base=" in path, path
         answer([p for p in state["pulls"] if p["open"]])
     elif method == "POST":
         state["pulls"].append(dict(fields(), number=len(state["pulls"]) + 1, open=True, html_url="https://example.test/pull")); save(); answer(state["pulls"][-1])

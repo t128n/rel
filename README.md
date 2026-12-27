@@ -60,7 +60,6 @@ To change `rel` itself, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Limits
 
-- `rel` doesn't support prerelease versions such as `1.0.0-beta.1`.
 - Releasing a package doesn't release the packages that depend on it.
 - `rel` doesn't update lockfiles.
 - The automated tests run on Linux only.

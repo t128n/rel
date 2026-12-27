@@ -28,3 +28,27 @@ test "a prerelease name that npm or rel would misread is refused" {
     assert refused == 7
     check_label("beta")?
 }
+
+priv fn bad_settings(raw: str) -> bool { try { let _ = parse_package("api", raw, Config {})?; false } catch { Fail { .. } => true } }
+
+test "a setting that YAML reads as something else is refused, not dropped" {
+    for raw in ["version: 1.0.0\nbuild:\n  - make\n  - echo \"Check: tests\" && exit 1\n", "version: 1.0.0\nbuild:\n  run: make\n", "version: 1.0.0\ntag: [v]\n", "version: 1.0.0\nprerelease: [beta]\n"] { assert bad_settings(raw) }
+    assert parse_package("api", "version: 1.0.0\nbuild:\n  - 'echo \"Check: tests\"'\n", Config {})?.build == ["echo \"Check: tests\""]
+}
+
+test "setting names are checked however the file is laid out" {
+    for raw in [" version: 1.0.0\n publsh: x\n", "\"version\": 1.0.0\n\"publsh\": x\n", "- version: 1.0.0\n", "{version: 1.0.0}\n", "name: api\n", ""] { assert bad_settings(raw) }
+    assert parse_package("api", "\"version\": 1.0.0\n", Config {})?.version == "1.0.0"
+}
+
+test "every shared and own setting is read" {
+    let shared = parse_config("build: make\nartifacts: dist/*\npr: open\nrepository: https://git.acme.com/me/x\n")?
+    assert shared.pr == Option.Some("open") && shared.repository == Option.Some("https://git.acme.com/me/x")
+    let p = parse_package("", "name: test\nversion: 1.0.0\ntag: v\nversion-files: [a, b]\n", shared)?
+    assert p.build == ["make"] && p.artifacts == ["dist/*"] && p.version_files == ["a", "b"] && p.tag("1.0.0") == "v1.0.0" && p.prefixes() == ["v"]
+    let bad: u64 = 0
+    for url in ["http://a.b/c", "https://a.b/c/", "https://a.b/c d", "https://a.b/c)"] { bad += try { let _ = parse_config("repository: \"$url\"\n")?; 0 } catch { Fail { .. } => 1 } }
+    assert bad == 4
+    let nameless = try { let _ = parse_package("", "version: 1.0.0\n", Config {})?; false } catch { Fail { .. } => true }
+    assert nameless
+}

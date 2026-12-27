@@ -43,21 +43,19 @@ With `rel ci`, GitHub Actions keeps a release pull request open. You release by 
 	          gh release download --repo t128n/rel --pattern rel-linux-x86_64 --output "$HOME/.local/bin/rel"
 	          chmod +x "$HOME/.local/bin/rel"
 	          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-	          git config --global url."https://x-access-token:$GH_TOKEN@github.com/t128n/rel".insteadOf "https://github.com/t128n/rel"
 	        env:
-	          GH_TOKEN: ${{ secrets.REL_DOWNLOAD_TOKEN }}
+	          GH_TOKEN: ${{ github.token }}
 	      - run: rel ci
 	        env:
 	          GH_TOKEN: ${{ github.token }}
 	```
 
-5. Create a token that can read `t128n/rel`. Save it as the repository secret `REL_DOWNLOAD_TOKEN`. The default token can't read other private repositories, and `t128n/rel` is private. The `git config` line uses the same token to fetch the official recipes.
-
 Add a step that installs whatever your build needs before `rel ci`. For the official `npm.sh` recipe, also sign in to npm in that job.
 
 ## Good to know
 
-- To change the text of a release, edit the notes in `.rel/` on `main`. `rel` overwrites the `rel/release` branch each time.
+- To change the text of a release, edit the notes in `.rel/` on `main`. `rel` overwrites the `rel/release` branch each time. If you delete the last note, `rel` removes the branch, which closes the pull request.
+- Run `rel ci` on one branch only. Two branches would overwrite each other's `rel/release`.
 - `fetch-depth: 0` gives `rel` the full history. Without it, the release notes don't [link to pull requests](reference.md#links).
 - Pull requests that the default token opens don't start other workflows. If your release pull request needs checks, give `rel ci` a token from a GitHub App or a personal access token.
 - On GitHub Enterprise Server, `gh` reads its token from `GH_ENTERPRISE_TOKEN` instead of `GH_TOKEN`. Use that name for the `rel ci` step.

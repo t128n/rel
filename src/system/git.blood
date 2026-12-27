@@ -2,38 +2,50 @@ namespace rel
 
 pub struct Checkout { root: str, temp: str, src: str }
 
-pub fn open_checkout(root: str, commit: str) -> Checkout needs { std.sys.Env, std.sys.Process } fails { Fail } {
-    let temp = run(root, ["mktemp", "-d", "${std.sys.Env.var("TMPDIR") ?? "/tmp"}/rel.XXXXXX"])?
-    let src = std.path.join(temp, "src")
-    let _ = run(root, ["git", "worktree", "add", "--detach", src.clone(), commit.clone()])?
-    Checkout { root: root.clone(), temp, src }
-}
-
-pub fn Checkout.close(c: Checkout) needs { std.sys.Fs, std.sys.Process } {
+priv fn Checkout.close(c: Checkout) needs { std.sys.Fs, std.sys.Process } {
     let _ = run(c.root, ["git", "worktree", "remove", "--force", c.src.clone()]) ?? ""
     let _ = std.sys.Fs.remove_tree(c.temp) ?? ()
+}
+
+priv fn close_watcher(move w: std.sys.SignalWatcher) needs { std.sys.Signals } { let _ = w.close() ?? () }
+
+pub fn with_checkout<T>(root: str, commit: str, body: |Checkout, std.sys.SignalWatcher| -> T from { body } fails E) -> T needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals } fails { Fail, E } {
+    let interrupts = try { std.sys.Signals.open([.Int])? } catch { e => fail io_fail(e) }
+    defer close_watcher(move interrupts)
+    let temp = run(root, ["mktemp", "-d", "${std.sys.temp_dir()}/rel.XXXXXX"])?
+    let c = Checkout { root: root.clone(), temp, src: std.path.join(temp, "src") }
+    defer c.close()
+    let _ = run(root, ["git", "worktree", "add", "--detach", c.src.clone(), commit.clone()])?
+    body(c, interrupts)?
+}
+
+pub fn stop_if_interrupted(interrupts: std.sys.SignalWatcher) needs { std.sys.Signals } fails { Fail } {
+    if (std.sys.Signals.try_recv(interrupts) ?? Option.None).is_some() { fail Fail { msg: "interrupted" } }
 }
 
 pub fn head_commit(cwd: str) -> str needs { std.sys.Process } fails { Fail } { run(cwd, ["git", "rev-parse", "HEAD"])? }
 
 pub fn current_branch(root: str) -> str needs { std.sys.Process } fails { Fail } {
-    try { run(root, ["git", "symbolic-ref", "--short", "HEAD"])? } catch { _ => fail Fail { msg: "check out a branch first" } }
+    let ref = try { run(root, ["git", "symbolic-ref", "HEAD"])? } catch { _ => fail Fail { msg: "check out a branch first" } }
+    (ref.strip_prefix("refs/heads/") ?? ref).clone()
 }
 
-pub fn open_repo(start: str) -> git.Repo needs { std.sys.Fs } fails { Fail } {
-    let repo = try { git.discover(start)? } catch { _ => fail Fail { msg: "this isn't inside a git repository" } }
-    if repo.bare { fail Fail { msg: "this is a bare repository; use a normal clone" } }
-    repo
+pub struct Repo { root: str, prefix: str }
+
+pub fn open_repo(start: str) -> Repo needs { std.sys.Process } fails { Fail } {
+    let argv: Vec<str> = ["env", "-u", "GIT_DIR", "-u", "GIT_WORK_TREE", "git", "rev-parse", "--show-toplevel", "--show-prefix", "--is-inside-work-tree"]
+    let out = try { run(start, argv)? } catch {
+        Fail { msg } => fail Fail { msg: if msg.contains("not a git repository") { "this isn't inside a git repository" } else { replace_all(msg, "`env -u`", "`git rev-parse`") } },
+    }
+    let lines = std.text.split(out, "\n")
+    Repo { root: lines[0].clone(), prefix: lines[1].clone() }
 }
 
 pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails { Fail } {
     let out: Map<str, str> = Map.new()
     for line in run(root, ["git", "ls-remote", "origin"])?.lines() {
-        let tab = line.find("\t") ?? line.len()
-        if tab == line.len() { continue }
-        let name = line[tab + 1..].clone()
-        if name.ends_with("^{}") { name = name[0..name.len() - 3].clone() }
-        out.insert(name, line[0..tab].clone())
+        let ref = line.split_once("\t") ?? { continue }
+        out.insert((std.text.strip_suffix(ref.after, "^{}") ?? ref.after).clone(), ref.before.clone())
     }
     out
 }
@@ -41,7 +53,6 @@ pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails {
 pub fn ref_sha(refs: Map<str, str>, name: str) -> str { refs.lookup(name) ?? "" }
 
 pub fn commit(src: str, changed: [str], message: str) -> str needs { std.sys.Process } fails { Fail } {
-    let _ = run(src, ["git", "add", "-u"])?
     for path in changed { let _ = run(src, ["git", "add", "--", path.clone()])? }
     let argv: Vec<str> = ["git"]
     if (run(src, ["git", "var", "GIT_COMMITTER_IDENT"]) ?? "") == "" || (run(src, ["git", "var", "GIT_AUTHOR_IDENT"]) ?? "") == "" {

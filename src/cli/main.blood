@@ -15,15 +15,15 @@ priv const HELP: str = "rel: notes in, releases out
   --dry-run     with release: show the plan and stop
 "
 
-priv fn dispatch(c: Command) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
+priv fn dispatch(c: Command) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     match c {
         .Status => status()?,
         .Add { text, kind, packages } => add(text, kind, packages)?,
         .Pre { label, packages } => pre(label, packages)?,
         .Release { targets, consent } => release(targets, consent)?,
         .Ci => ci(load_workspace(open_repo(".")?.root)?)?,
-        .Help => say(HELP),
-        .Version => say("rel 0.2.0"), // rel-version
+        .Help => print(HELP)?,
+        .Version => print("rel 0.2.0\n")?, // rel-version
     }
 }
 
