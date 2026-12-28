@@ -1,19 +1,25 @@
-# How a release works
+---
+title: How a release works
+description: What rel does during a release, in which order, and why.
+---
 
 `rel` fetches the recipes and builds first, and pushes second. A missing recipe or a broken build therefore never leaves a tag behind.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Pending: rel release
-    [*] --> Prepared: release PR merged
-    [*] --> Tagged: rel release api@1.3.0
-    Pending --> Building: update version and changelog
-    Prepared --> Building
-    Tagged --> Building
-    Building --> Built: run build, collect artifacts
-    Built --> Publishing: push commit and tags
-    Publishing --> Released: run recipes
-```
+## The steps
+
+1. Check out the commit into a temporary folder and fetch the recipes.
+2. Update the versions and changelogs, and delete the released notes.
+3. Run the build and collect the artifacts.
+4. Push the commit and the tags.
+5. Run the recipes.
+
+Where `rel` starts depends on what you release:
+
+| You release | `rel` starts with | Steps it skips |
+|---|---|---|
+| Pending notes, with `rel release` | Notes | None |
+| A merged release pull request | A commit that already has the new versions | Step 2. In step 4 it pushes only the tags |
+| A tag again, such as `rel release api@1.3.0` | The tagged commit | Steps 2 and 4 |
 
 ## Why your working folder doesn't matter
 

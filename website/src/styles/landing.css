@@ -1,0 +1,297 @@
+:root {
+	color-scheme: light dark;
+	--ground: light-dark(#fff, #101513);
+	--panel: light-dark(#f5f7f6, #181f1c);
+	--ink: light-dark(#17211d, #e4eae7);
+	--soft: light-dark(#54635c, #9dada5);
+	--rule: light-dark(#d9e0dc, #2c3632);
+	--field: light-dark(#7f8d86, #6c7c74);
+	--accent: light-dark(#176b4d, #7fd0ae);
+}
+
+* {
+	box-sizing: border-box;
+	margin: 0;
+}
+
+html {
+	background: var(--ground);
+	color: var(--ink);
+	font: 1rem/1.6 'Libre Franklin Variable', sans-serif;
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	max-width: 70rem;
+	margin-inline: auto;
+	padding-inline: clamp(1rem, 4vw, 2rem);
+}
+
+h1,
+h2 {
+	font-weight: 650;
+	line-height: 1.2;
+}
+
+h1 {
+	font-size: clamp(1.75rem, 4vw, 2.25rem);
+	letter-spacing: -0.015em;
+}
+
+h2 {
+	font-size: 1.25rem;
+}
+
+h3,
+.panes h2 {
+	margin-bottom: 0.4rem;
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+a {
+	color: var(--accent);
+	text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+code,
+pre {
+	font-family: 'Commit Mono', monospace;
+	font-size: 0.875rem;
+}
+
+pre {
+	overflow-x: auto;
+	padding: 0.8rem 1rem;
+	border: 1px solid var(--rule);
+	background: var(--panel);
+	font-size: 0.8125rem;
+	line-height: 1.6;
+}
+
+.skip {
+	position: absolute;
+	left: -99rem;
+	padding: 0.5rem 1rem;
+	background: var(--ground);
+}
+
+.skip:focus {
+	left: 1rem;
+	top: 1rem;
+}
+
+header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.25rem 1.5rem;
+	padding-block: 1rem;
+	border-bottom: 1px solid var(--rule);
+}
+
+.name {
+	color: inherit;
+	font-size: 1.25rem;
+	font-weight: 700;
+	text-decoration: none;
+}
+
+nav {
+	display: flex;
+	gap: 1.25rem;
+}
+
+nav a {
+	color: inherit;
+	text-decoration: none;
+}
+
+nav a:hover {
+	text-decoration: underline;
+}
+
+.intro {
+	padding-block: 2.5rem 2rem;
+}
+
+.intro > p {
+	max-width: 42rem;
+	margin-top: 0.6rem;
+	font-size: 1.125rem;
+}
+
+dl {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 2rem;
+	margin-block: 1.25rem;
+}
+
+dl div {
+	display: flex;
+	gap: 0.5rem;
+}
+
+dt {
+	font-weight: 600;
+}
+
+dd {
+	color: var(--soft);
+}
+
+.panes {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+	gap: 1rem 1.5rem;
+}
+
+.panes > section {
+	min-width: 0;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: 13rem minmax(0, 1fr);
+	gap: 1rem 2.5rem;
+	align-items: start;
+	padding-block: 1.75rem;
+	border-top: 1px solid var(--rule);
+}
+
+.row.wide {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.row > div:first-child > a {
+	display: inline-block;
+	margin-top: 0.35rem;
+	font-size: 0.9375rem;
+}
+
+.row p {
+	margin-bottom: 0.75rem;
+}
+
+.row pre + h3 {
+	margin-top: 1rem;
+}
+
+.row :is(ol, ul) {
+	padding-left: 1.25rem;
+}
+
+.row li + li {
+	margin-top: 0.3rem;
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+	font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+	padding: 0.45rem 1.25rem 0.45rem 0;
+	border-bottom: 1px solid var(--rule);
+	text-align: left;
+	vertical-align: top;
+}
+
+th {
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.row > table > :first-child > tr:first-child > * {
+	padding-top: 0;
+}
+
+tr > :last-child {
+	padding-right: 0;
+}
+
+.demo form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 0.75rem;
+	margin-bottom: 1rem;
+}
+
+.demo label {
+	display: grid;
+	gap: 0.2rem;
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.demo .text {
+	flex: 1 1 18rem;
+}
+
+.demo :is(input, select, button) {
+	height: 2.5rem;
+	padding-inline: 0.75rem;
+	border: 1px solid var(--field);
+	border-radius: 3px;
+	background: var(--ground);
+	color: var(--ink);
+	font: 1rem 'Libre Franklin Variable', sans-serif;
+}
+
+.demo button {
+	cursor: pointer;
+	font-weight: 550;
+}
+
+.demo button:hover {
+	background: var(--panel);
+}
+
+.demo [type='submit'] {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--ground);
+}
+
+.demo [type='submit']:hover {
+	background: var(--ink);
+}
+
+.demo pre {
+	height: 21rem;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+@media (max-width: 48rem) {
+	.row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.demo pre {
+		height: 14rem;
+	}
+
+	th,
+	td {
+		padding-right: 0.75rem;
+	}
+
+}
+
+@media (min-width: 22rem) {
+	td code {
+		white-space: nowrap;
+	}
+}

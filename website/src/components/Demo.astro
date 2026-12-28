@@ -1,0 +1,62 @@
+---
+import { add, nextChangelog, nextVersion, start } from '../lib/demo.mjs';
+
+const first = add(add(start('1.4.2'), 'fix', 'Fix a crash when you sign in with an expired session'), 'feature', 'Export a report as CSV');
+---
+
+<div class="demo" data-state={JSON.stringify(first)}>
+	<form>
+		<label class="text">Change <input name="text" autocomplete="off" maxlength="120" value="Remove the old export format" /></label>
+		<label>
+			Kind
+			<select name="kind">
+				<option value="fix">Fix</option>
+				<option value="feature">Feature</option>
+				<option value="breaking" selected>Breaking</option>
+			</select>
+		</label>
+		<button type="submit">Add note</button>
+		<button type="button" name="release">Release {nextVersion(first)}</button>
+		<button type="reset">Reset</button>
+	</form>
+	<div class="panes">
+		<section>
+			<h3 id="terminal">Terminal</h3>
+			<pre data-part="terminal" tabindex="0" role="log" aria-labelledby="terminal">{first.terminal}</pre>
+		</section>
+		<section>
+			<h3 id="changelog">Next CHANGELOG.md</h3>
+			<pre data-part="changelog" tabindex="0" aria-labelledby="changelog">{nextChangelog(first)}</pre>
+		</section>
+	</div>
+</div>
+
+<script>
+	import { add, nextChangelog, nextVersion, release, type Kind, type State } from '../lib/demo.mjs';
+
+	const demo = document.querySelector<HTMLElement>('.demo')!;
+	const form = demo.querySelector('form')!;
+	const text = form.querySelector<HTMLInputElement>('[name=text]')!;
+	const kind = form.querySelector<HTMLSelectElement>('[name=kind]')!;
+	const releaseButton = form.querySelector<HTMLButtonElement>('[name=release]')!;
+	const [terminal, changelog] = demo.querySelectorAll('pre');
+	const first: State = JSON.parse(demo.dataset.state!);
+	let state = first;
+
+	function show(next: State) {
+		state = next;
+		const version = nextVersion(state);
+		terminal.textContent = state.terminal;
+		changelog.textContent = nextChangelog(state);
+		demo.querySelector('#changelog')!.textContent = version ? 'Next CHANGELOG.md' : 'CHANGELOG.md';
+		releaseButton.textContent = version ? `Release ${version}` : 'Release';
+	}
+
+	form.addEventListener('submit', (event) => {
+		event.preventDefault();
+		show(add(state, kind.value as Kind, text.value));
+		text.value = '';
+	});
+	releaseButton.addEventListener('click', () => show(release(state)));
+	form.addEventListener('reset', () => show(first));
+</script>

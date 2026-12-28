@@ -1,6 +1,9 @@
-# Make your first release
+---
+title: Make your first release
+description: Release a small practice project with rel, without publishing anything.
+---
 
-You will release a small project called `hello` to a Git remote on your own machine. You need `git` and [`rel`](../README.md#install).
+You will release a small project called `hello` to a Git remote on your own machine. You need `git` and [`rel`](install.md).
 
 ## 1. Create the project
 

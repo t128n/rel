@@ -28,6 +28,7 @@ The end-to-end tests replace `gh` and `npm` with the scripts in `tests/e2e/bin`.
 | `tools` | The scripts that the `release` workflow uses |
 | `src/system` | Everything that reads files or runs programs |
 | `tests/e2e` | Tests that run the `rel` binary in real Git repositories |
+| `website` | The landing page and the docs |
 
 The code follows the [Blood style guide](https://github.com/anomalyco/blood/blob/v0.0.23/docs/guide/style.md):
 
@@ -36,6 +37,22 @@ The code follows the [Blood style guide](https://github.com/anomalyco/blood/blob
 - Keep `src/model` free of files and processes, so that its tests need neither.
 - After you change `deps` in `package.blood`, run `blood pkg lock` and commit `package.lock`. The builds refuse a lock file that doesn't match.
 - If `rel` needs a new kind of system access, add it to `caps` in `package.blood`.
+
+## Change the website or the docs
+
+The docs are the Markdown files in `website/src/content/docs/docs`. You need Node 22.12 or later:
+
+```sh
+cd website
+npm ci
+npm run dev
+```
+
+- Link to another page by its file, such as `[Recipes](recipes.md#rules)`. The build turns it into the right address.
+- Run `npm run build` and `npm run check` before you push. The check finds broken links.
+- The version demo on the landing page repeats some of the code of `rel` in `website/src/lib/demo.mjs`. After you change how versions, notes, or changelogs work, compare the two with `node website/scripts/check-demo.mjs ./rel`.
+
+The `website` workflow publishes `main` to GitHub Pages.
 
 ## Describe your change
 

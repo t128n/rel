@@ -1,4 +1,7 @@
-# Make prereleases
+---
+title: Make prereleases
+description: Publish beta versions of one package while the others stay stable.
+---
 
 A prerelease lets some people try a version before everyone gets it. Each package decides for itself. `api` can make betas while `web` stays stable.
 

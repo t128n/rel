@@ -1,4 +1,7 @@
-# Set up your project
+---
+title: Set up your project
+description: Add rel to an existing repository, with a build, files to publish, and several packages.
+---
 
 These steps add `rel` to an existing repository. If you haven't used `rel` before, [make a practice release](getting-started.md) first.
 

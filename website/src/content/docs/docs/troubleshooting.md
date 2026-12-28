@@ -1,4 +1,7 @@
-# Fix a failed release
+---
+title: Fix a failed release
+description: Find out whether the tag exists, then fix the problem and finish the release.
+---
 
 Read the last line that `rel` printed. It tells you whether the tag exists.
 
