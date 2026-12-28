@@ -1,0 +1,53 @@
+:root {
+	--sl-font: 'Libre Franklin Variable';
+	--sl-font-mono: 'Commit Mono';
+	--sl-color-white: #f2f8f0;
+	--sl-color-gray-1: #ddebdd;
+	--sl-color-gray-2: #c0d5c3;
+	--sl-color-gray-3: #92b09a;
+	--sl-color-gray-4: #4f7361;
+	--sl-color-gray-5: #24493c;
+	--sl-color-gray-6: #12352b;
+	--sl-color-black: #0b261e;
+	--sl-color-accent-low: #4d1f2c;
+	--sl-color-accent: #e2323f;
+	--sl-color-accent-high: #ffb0c4;
+}
+
+:root[data-theme='light'] {
+	--sl-color-white: #10342a;
+	--sl-color-gray-1: #17402f;
+	--sl-color-gray-2: #23493a;
+	--sl-color-gray-3: #3f6352;
+	--sl-color-gray-4: #64877a;
+	--sl-color-gray-5: #a9c7ae;
+	--sl-color-gray-6: #ddebdd;
+	--sl-color-gray-7: #ebf4ea;
+	--sl-color-black: #fbfdfa;
+	--sl-color-accent-low: #ffdbe4;
+	--sl-color-accent: #c31f35;
+	--sl-color-accent-high: #8f1226;
+}
+
+.site-title,
+h1,
+.sl-markdown-content :is(h2, h3, h4) {
+	font-family: 'Besley Variable', serif;
+	font-weight: 700;
+	letter-spacing: -0.015em;
+}
+
+.site-title,
+.site-title:hover {
+	color: var(--sl-color-white);
+	font-size: 1.5rem;
+	font-weight: 800;
+}
+
+.site-title img {
+	height: 1.5rem;
+}
+
+.sl-markdown-content table {
+	font-variant-numeric: tabular-nums;
+}

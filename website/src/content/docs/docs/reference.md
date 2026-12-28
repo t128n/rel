@@ -1,4 +1,7 @@
-# Commands and settings
+---
+title: Commands and settings
+description: Every command, option, file and setting of rel.
+---
 
 ## Commands
 
@@ -50,7 +53,7 @@ If such a package already has tags like `v1.2.0`, `rel` still counts those versi
 | `<package>/.rel.yml` | The settings of one package. The only required file |
 | `<package>/CHANGELOG.md` | The changelog. `rel` creates and updates it |
 | `.rel/config.yml` | The settings that all packages share |
-| `.rel/*.md` | Pending notes |
+| `.rel/*.md` | Pending [notes](notes.md) |
 | `.rel/recipes/<name>.sh` | Your own [recipes](recipes.md#write-your-own) |
 
 ## `.rel.yml`
@@ -74,7 +77,7 @@ If such a package already has tags like `v1.2.0`, `rel` still counts those versi
 | `artifacts` | none | Shared default for `artifacts` |
 | `publish` | none | Shared default for `publish` |
 | `pr` | none | The [recipe](recipes.md) that opens the release pull request |
-| `repository` | from `origin` | The web address that [links](#links) in release notes start with |
+| `repository` | from `origin` | The web address that [links](notes.md#links) in release notes start with |
 
 `version-files`, `build`, `artifacts`, and `publish` take one value or a list. A value in `.rel.yml` replaces the shared value.
 
@@ -89,41 +92,6 @@ If such a package already has tags like `v1.2.0`, `rel` still counts those versi
 
 The second form is a [package URL](https://packageurl.org) of the type `git`. `HOST` can include a port. `VERSION` is a tag or a full commit hash, and it is required. If there is no tag `0.2.0`, `rel` looks for one that starts with the name of the repository, such as `rel@0.2.0`. Write `@` in a tag as `%40`. Qualifiers (`?key=value`) and other package types aren't supported.
 
-## Notes
+## Note files
 
-`rel add` writes notes for you. You can also edit them or write them by hand:
-
-```markdown
----
-api: fix
-web: feature
----
-
-Fix the login
-```
-
-Each line in the header names a package and `fix`, `feature`, or `breaking`. The text below the header goes into the changelog. It can be any Markdown.
-
-### Write a useful note
-
-Write for someone who uses the package and hasn't seen the code. Start with what they notice:
-
-| Instead of | Write |
-|---|---|
-| Fix null check in session handler | Fix a crash when you sign in with an expired session |
-| Refactor config loading | No note, because nobody notices |
-| Rename `timeout` option | Rename the `timeout` option to `timeoutMs`. Update your config, because `timeout` is now ignored |
-
-`rel add` takes one line. If a change needs more, such as steps to upgrade or an example, open the note and add paragraphs below the first one.
-
-### Links
-
-Each entry in a changelog, a release, and the release pull request links to the pull request that added the note. If there was none, it links to the commit. `rel` finds the number in the subject of the commit on your branch, such as `Fix the login (#12)` or `Merge pull request #12 from ...`. Each release also links to a comparison with the last tag.
-
-This works when `origin` is on `github.com` or `*.ghe.com`. For GitHub Enterprise Server, set the address in `.rel/config.yml`:
-
-```yaml
-repository: https://github.example.com/me/project
-```
-
-Links need the full Git history. In a shallow clone, `rel` leaves out the links to pull requests and says so.
+A note is a Markdown file in `.rel/`. Its header names each package and the kind of change: `fix`, `feature`, or `breaking`. [Write notes](notes.md) shows an example.

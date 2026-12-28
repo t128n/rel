@@ -1,10 +1,13 @@
-# Recipes
+---
+title: Publish with recipes
+description: Use the official recipes for GitHub and npm, or write your own shell script.
+---
 
 A recipe is a shell script that publishes a release. `rel` has none built in. You use one from a Git repository, or write your own.
 
 ## Use an official recipe
 
-The official recipes are in the [`recipes`](../recipes) folder of `t128n/rel`. Name one by its [package URL](https://packageurl.org):
+The official recipes are in the [`recipes`](https://github.com/t128n/rel/tree/main/recipes) folder of `t128n/rel`. Name one by its [package URL](https://packageurl.org):
 
 ```yaml
 publish: pkg:git/github.com/t128n/rel@0.2.0#recipes/github.sh
@@ -12,9 +15,9 @@ publish: pkg:git/github.com/t128n/rel@0.2.0#recipes/github.sh
 
 | Recipe | Setting | Effect |
 |---|---|---|
-| [`github.sh`](../recipes/github.sh) | `publish` | Creates a GitHub release with the artifacts, and marks [prereleases](prereleases.md). Needs `gh` |
-| [`npm.sh`](../recipes/npm.sh) | `publish` | Runs `npm publish`. A prerelease gets its name as the npm tag. Needs `node` and `npm` |
-| [`github-pr.sh`](../recipes/github-pr.sh) | `pr` | Opens or updates the release pull request. Needs `gh` |
+| [`github.sh`](https://github.com/t128n/rel/blob/main/recipes/github.sh) | `publish` | Creates a GitHub release with the artifacts, and marks [prereleases](prereleases.md). Needs `gh` |
+| [`npm.sh`](https://github.com/t128n/rel/blob/main/recipes/npm.sh) | `publish` | Runs `npm publish`. A prerelease gets its name as the npm tag. Needs `node` and `npm` |
+| [`github-pr.sh`](https://github.com/t128n/rel/blob/main/recipes/github-pr.sh) | `pr` | Opens or updates the release pull request. Needs `gh` |
 
 The two GitHub recipes publish to the repository of your `origin` remote if `gh` is signed in to its host. Otherwise `gh` chooses. Set `GH_HOST` or `GH_REPO` to choose another host or repository. `gh` can't upload files with `#` in the name.
 

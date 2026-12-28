@@ -13,53 +13,25 @@ hello  0.0.0 -> 0.1.0
 release with `rel release`
 ```
 
+Try it in the browser, and read the docs, at [t128n.github.io/rel](https://t128n.github.io/rel/).
+
 ## Install
 
-`rel` runs on Linux x86-64 with glibc 2.34 or later, and on macOS 15 or later with Apple silicon. It needs `git`. Publishing to GitHub also needs the [GitHub CLI](https://cli.github.com), signed in.
-
-On macOS, replace `rel-linux-x86_64` with `rel-macos-arm64`:
+`rel` runs on Linux x86-64 and on macOS with Apple silicon. On macOS, replace `rel-linux-x86_64` with `rel-macos-arm64`:
 
 ```sh
 mkdir -p ~/.local/bin
 gh release download --repo t128n/rel --pattern rel-linux-x86_64 --output ~/.local/bin/rel
 chmod +x ~/.local/bin/rel
-rel --version
 ```
 
-If the shell can't find `rel`, add `~/.local/bin` to your `PATH`. On another platform, [build it from source](CONTRIBUTING.md).
+[Install rel](https://t128n.github.io/rel/docs/install/) lists the requirements.
 
-## Release a change
+## Use it
 
-Run these in a Git repository that has an `origin` remote:
-
-```sh
-rel add "Fix the login"
-git commit -am "Fix the login"
-git push
-rel release --dry-run
-rel release
-```
-
-The first `rel add` creates `.rel.yml`, the only file a package needs. `rel release` shows the plan and asks before it changes anything.
-
-## Where to go next
-
-1. [Make your first release](docs/getting-started.md) in a practice repository. Nothing leaves your machine.
-2. [Set up your own project](docs/setup.md) with a build, artifacts, publishing, and several packages.
-3. [Release from CI](docs/ci.md) by merging a pull request.
-4. [Make prereleases](docs/prereleases.md), such as `api@0.0.4-beta.0`, for one package at a time.
-
-Look things up:
-
-- [Commands and settings](docs/reference.md)
-- [Recipes](docs/recipes.md): use the official ones, or write your own
-- [Fix a failed release](docs/troubleshooting.md)
-- [How a release works](docs/how-it-works.md)
+- [Make your first release](https://t128n.github.io/rel/docs/getting-started/) in a practice repository
+- [Set up your project](https://t128n.github.io/rel/docs/setup/)
+- [Release from CI](https://t128n.github.io/rel/docs/ci/)
+- [Commands and settings](https://t128n.github.io/rel/docs/reference/)
 
 To change `rel` itself, read [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Limits
-
-- Releasing a package doesn't release the packages that depend on it.
-- `rel` doesn't update lockfiles.
-- The automated tests run on Linux only.

@@ -1,0 +1,166 @@
+---
+import '../styles/fonts.css';
+import '../styles/landing.css';
+import Demo from '../components/Demo.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const docs = (page = '') => `${base}docs/${page}`;
+const repository = 'https://github.com/t128n/rel';
+const title = 'rel: releases from the notes you write with each change';
+const description =
+	'rel is a command-line tool that releases software from Git. Write a short note with each change. rel works out the version, updates the changelog, builds, tags and publishes.';
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width" />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<meta name="theme-color" content="#ddebdd" />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content={new URL(base, Astro.site)} />
+		<link rel="canonical" href={new URL(base, Astro.site)} />
+		<link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+	</head>
+	<body>
+		<a class="skip" href="#main">Skip to content</a>
+		<header>
+			<a class="name" href={base}><img src={`${base}favicon.svg`} alt="" width="28" height="28" />rel</a>
+			<nav aria-label="Main">
+				<a href={docs()}>Docs</a>
+				<a href={repository}>GitHub</a>
+			</nav>
+		</header>
+
+		<main id="main">
+			<div class="intro">
+				<h1>Write a note with each change. The notes make the release.</h1>
+				<div>
+					<p>
+						<code>rel</code> is a command-line tool for Git repositories. It turns your notes into the next version and
+						the changelog. Then it builds, tags and publishes.
+					</p>
+					<a class="button" href={docs('install/')}>Install rel</a>
+				</div>
+			</div>
+
+			<Demo />
+
+			<section class="row">
+				<h2>Nothing is tagged until the build works</h2>
+				<div>
+					<p><code>rel release</code> shows its plan and asks first. Then it does this, in a temporary folder:</p>
+					<ol class="steps">
+						<li><strong>Check out the commit.</strong> Your unfinished changes are never part of a release.</li>
+						<li><strong>Update the version and the changelog,</strong> and delete the released notes.</li>
+						<li><strong>Run your build,</strong> and collect the files to publish.</li>
+						<li class="push">
+							<strong>Push the commit and the tag in one step.</strong> Git accepts both or neither. If an earlier step
+							failed, nothing was pushed.
+						</li>
+						<li>
+							<strong>Publish.</strong> If this fails, the tag stays. Fix the problem and finish with
+							<code>rel release hello@1.5.0</code>.
+						</li>
+					</ol>
+					<p><a href={docs('how-it-works/')}>How a release works</a></p>
+				</div>
+			</section>
+
+			<section class="row">
+				<h2>Release from your machine, or by merging</h2>
+				<div class="pair">
+					<div>
+						<h3>From your machine</h3>
+						<p>Check the plan, then release.</p>
+						<pre tabindex="0" aria-label="Commands to release from your machine"><code>rel release --dry-run
+rel release</code></pre>
+						<p><a href={docs('getting-started/')}>Make your first release</a></p>
+					</div>
+					<div>
+						<h3>From GitHub Actions</h3>
+						<p>
+							<code>rel ci</code> keeps a pull request open with the next versions and changelogs. When you merge it,
+							<code>rel</code> releases them.
+						</p>
+						<p><a href={docs('ci/')}>Release from CI</a></p>
+					</div>
+				</div>
+			</section>
+
+			<section class="row">
+				<h2>One package or many</h2>
+				<div>
+					<p>
+						In a repository with several packages, each has its own version, changelog and tags. One note can cover more
+						than one package.
+					</p>
+					<pre tabindex="0" aria-label="Example with three packages"><code><b>$ rel add -p api -p web "Fix the login"</b>
+noted a fix for api, web in .rel/api-fix-the-login.md
+<b>$ rel add -p web -f "New layout"</b>
+noted a feature for web in .rel/web-new-layout.md
+<b>$ rel</b>
+api  1.4.2 -&gt; 1.4.3
+  fix       Fix the login
+cli  3.0.1
+web  0.8.0 -&gt; 0.9.0
+  fix       Fix the login
+  feature   New layout
+
+release with `rel release`</code></pre>
+					<p>
+						<a href={docs('setup/#work-with-several-packages')}>Work with several packages</a>
+						<a href={docs('prereleases/')}>Make a beta of just one</a>
+					</p>
+				</div>
+			</section>
+
+			<section class="row">
+				<h2>Publish anywhere a shell script can</h2>
+				<div>
+					<p>
+						A recipe is a shell script that publishes a release. There are official ones for GitHub releases and npm. For
+						anything else, write your own. This one pushes a Docker image:
+					</p>
+					<pre tabindex="0" aria-label="Example recipe, .rel/recipes/docker.sh"><code>set -eu
+docker build -t "me/$REL_PACKAGE:$REL_VERSION" .
+docker push "me/$REL_PACKAGE:$REL_VERSION"</code></pre>
+					<p><a href={docs('recipes/')}>Publish with recipes</a></p>
+				</div>
+			</section>
+
+			<section class="row">
+				<h2>Before you use it</h2>
+				<div>
+					<ul class="limits">
+						<li>
+							<strong>Platforms.</strong> <code>rel</code> runs on Linux x86-64 with glibc 2.34 or later, and on macOS 15 or
+							later with Apple silicon. There is no Windows build.
+						</li>
+						<li>
+							<strong>Early software.</strong> <code>rel</code> is before version 1.0, so a new minor version can contain
+							breaking changes. The automated tests run on Linux only.
+						</li>
+						<li>
+							<strong>Dependencies.</strong> Releasing a package doesn't release the packages that depend on it.
+							<code>rel</code> doesn't update lockfiles.
+						</li>
+					</ul>
+					<a class="button" href={docs('install/')}>Install rel</a>
+				</div>
+			</section>
+		</main>
+
+		<footer>
+			<a href={docs()}>Docs</a>
+			<a href={docs('reference/')}>Commands and settings</a>
+			<a href={`${repository}/blob/main/CHANGELOG.md`}>Changelog</a>
+			<a href={`${repository}/blob/main/CONTRIBUTING.md`}>Contributing</a>
+			<a href={repository}>GitHub</a>
+		</footer>
+	</body>
+</html>

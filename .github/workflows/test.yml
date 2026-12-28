@@ -25,6 +25,7 @@ jobs:
       - uses: ./.github/actions/blood
       - run: tools/build.sh
       - run: python3 tests/e2e/run.py dist/rel-linux-x86_64
+      - run: node website/scripts/check-demo.mjs dist/rel-linux-x86_64
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.ref == 'refs/heads/main'
         with:
@@ -32,3 +33,24 @@ jobs:
           path: dist/rel-linux-x86_64
           if-no-files-found: error
           retention-days: 7
+
+  website:
+    # On main, the website workflow builds it, so that a broken page doesn't stop a release.
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: website
+    env:
+      BASE_PATH: /rel
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check
