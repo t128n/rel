@@ -32,6 +32,23 @@ pub fn run_shown(cwd: str, vars: Vec<str>, argv: Vec<str>) -> bool needs { std.s
 
 pub fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(line) }
 
+/// Asks a person at the terminal. The answer is empty when there's nobody to ask.
+pub fn ask(question: str) -> str needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(question)
+    let answer = std.bytes.Bytes.new()
+    let _ = std.sys.Stdio.read_in(mut answer) ?? 0
+    (answer.to_str() ?? "").trim().clone()
+}
+
+pub fn read_input() -> str needs { std.sys.Stdio } fails { Fail } {
+    let all = std.bytes.Bytes.new()
+    loop {
+        let more = try { std.sys.Stdio.read_in(mut all)? } catch { e => fail io_fail(e) }
+        if more == 0 { break }
+    }
+    try { all.to_str()? } catch { _ => fail Fail { msg: "the text on standard input is not UTF-8" } }
+}
+
 pub fn print(text: str) needs { std.sys.Stdio } fails { Fail } {
     try { std.sys.Stdio.write_out(text)? } catch { e => fail io_fail(e) }
 }

@@ -1,0 +1,42 @@
+namespace rel
+
+priv fn yaml_value(text: str, keys: Vec<str>) -> Option<str> {
+    let doc = yaml.parse(text) ?? return .None
+    let .Some(id) = doc.root_id() else { return .None }
+    for key in keys {
+        let .Some(next) = doc.get(id, key) else { return .None }
+        id = next
+    }
+    doc.as_str(id)
+}
+
+/// The full key of the TOML string whose value starts at `at`, or nothing if something else is there.
+priv fn toml_key(text: str, at: u64) -> str {
+    let start: u64 = try { text[0..at].rfind("\n")? + 1 } catch { std.NotFound { .. } => 0 }
+    let table = ""
+    for line in text[0..start].lines() {
+        let t = line.trim()
+        if t.starts_with("[") && !t.contains(",") { table = t[1..t.find("]") ?? t.len()].trim().clone() }
+    }
+    let line = text[start..at].clone()
+    let eq = line.find("=") ?? return ""
+    let before = line[eq + 1..].trim().clone()
+    if before != "\"" && before != "'" && before != "\"v" && before != "'v" { return "" }
+    let key = line[0..eq].trim().replace("\"", "")
+    if table == "" { key } else { "$table.$key" }
+}
+
+/// Replaces the version at one key of a JSON, YAML or TOML file and leaves every other byte alone.
+pub fn set_key(path: str, text: str, key: str, from: str, to: str) -> str fails { Fail } {
+    let keys = std.text.split(key, ".")
+    let toml = path.ends_with(".toml")
+    let old: Option<str> = if toml { .None } else { yaml_value(text, keys) }
+    let start: u64 = 0
+    while find_version(text, from, start) is .Some(at) {
+        let next = "${text[0..at]}$to${text[at + from.len()..]}"
+        if toml { if toml_key(text, at) == key { return next } }
+        else if old is .Some(was) { if (was == from || was == "v$from") && yaml_value(next, keys) == Option.Some(was.replace(from, to)) { return next } }
+        start = at + 1
+    }
+    fail Fail { msg: "$path has no version $from at `$key`" }
+}

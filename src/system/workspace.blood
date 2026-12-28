@@ -16,37 +16,57 @@ pub fn load_config(base: str) -> Config needs { std.sys.Fs } fails { Fail } {
     if exists(path) { parse_config(read(path)?)? } else { Config {} }
 }
 
-priv fn load_notes(base: str) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
+priv fn note_files(base: str) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
     let folder = std.path.join(base, ".rel")
     if !exists(folder) { return [] }
     let files = try { std.sys.Fs.list(folder)? } catch { e => fail io_fail(e) }
-    let notes: Vec<Note> = []
-    for f in files {
-        if f.name.ends_with(".md") { notes.push(parse_note(".rel/${f.name}", read(std.path.join(folder, f.name))?)?) }
-    }
-    notes
+    let names: Vec<str> = []
+    for f in files { if f.name.ends_with(".md") { names.push(".rel/${f.name}") } }
+    names
 }
 
-pub fn load_workspace(base: str) -> Workspace needs { std.sys.Fs, std.sys.Process } fails { Fail } {
-    let config = load_config(base)?
+pub struct Scan { w: Workspace, problems: Vec<str> }
+
+/// Reads everything that it can and lists what's wrong with the rest.
+pub fn scan(base: str) -> Scan needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let problems: Vec<str> = []
+    let config = try { load_config(base)? } catch { Fail { msg } => {
+        problems.push(msg)
+        Config {}
+    } }
+    let usable = problems.is_empty()
     let packages: Vec<Package> = []
     let names: Set<str> = Set.new()
     let tags: Set<str> = Set.new()
     for dir in package_dirs(base)? {
         let path = at(base, dir, ".rel.yml")
         if !exists(path) { continue }
-        let p = parse_package(dir, read(path)?, config)?
-        if !names.insert(p.name.clone()) { fail Fail { msg: "two packages are called `${p.name}`; set `name:` in one .rel.yml" } }
-        if !tags.insert(p.tag_prefix.clone()) { fail Fail { msg: "two packages use the tag prefix `${p.tag_prefix}`; set `tag:` in one .rel.yml" } }
-        packages.push(p)
+        try {
+            let p = parse_package(dir, read(path)?, config)?
+            if !names.insert(p.name.clone()) { fail Fail { msg: "two packages are called `${p.name}`; set `name:` in one .rel.yml" } }
+            if !tags.insert(p.tag_prefix.clone()) { fail Fail { msg: "two packages use the tag prefix `${p.tag_prefix}`; set `tag:` in one .rel.yml" } }
+            packages.push(p)
+        } catch { Fail { msg } => problems.push(msg) }
     }
-    let notes = load_notes(base)?
-    for n in notes {
-        for e in n.entries {
-            if !names.contains(e.package) { fail Fail { msg: "${n.file} is about `${e.package}`, but there's no package with that name" } }
+    let known = problems.is_empty()
+    let notes: Vec<Note> = []
+    if usable {
+        for file in note_files(base)? {
+            try {
+                let n = parse_note(file, read(std.path.join(base, file))?, config.types)?
+                for e in n.entries { if known && !names.contains(e.package) { fail Fail { msg: "${n.file} is about `${e.package}`, but there's no package with that name" } } }
+                notes.push(n)
+            } catch { Fail { msg } => problems.push(msg) }
         }
     }
-    Workspace { base: base.clone(), config, packages, notes }
+    if known { if config.latest is .Some(name) { if !names.contains(name) { problems.push("`latest` in .rel/config.yml is `$name`, but there's no package with that name") } } }
+    Scan { w: Workspace { base: base.clone(), config, packages, notes }, problems }
+}
+
+pub fn load_workspace(base: str) -> Workspace needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let found = scan(base)?
+    if !found.problems.is_empty() { fail Fail { msg: found.problems[0].clone() } }
+    found.w.clone()
 }
 
 pub fn read_changelog(base: str, dir: str) -> str needs { std.sys.Fs } fails { Fail } {

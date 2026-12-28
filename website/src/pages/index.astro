@@ -245,6 +245,7 @@ release with \`rel release\``;
 						<tbody>
 							<tr><td><code>rel</code></td><td>Show versions and pending notes</td></tr>
 							<tr><td><code>rel add "TEXT"</code></td><td>Add a note</td></tr>
+							<tr><td><code>rel check</code></td><td>Find what would stop the next release, for pull requests</td></tr>
 							<tr><td><code>rel release</code></td><td>Release everything that is pending, after a prompt</td></tr>
 							<tr><td><code>rel release --dry-run</code></td><td>Show the plan and stop</td></tr>
 							<tr><td><code>rel release api</code></td><td>Release one package</td></tr>
@@ -261,7 +262,7 @@ release with \`rel release\``;
 				<ul>
 					<li><code>rel</code> is before 1.0. A new minor version can contain breaking changes.</li>
 					<li>Releasing a package doesn't release the packages that depend on it.</li>
-					<li><code>rel</code> doesn't update lockfiles.</li>
+					<li><code>rel</code> updates a lockfile only if you set a <code>prepare</code> command.</li>
 					<li>The automated tests run on Linux only.</li>
 				</ul>
 			</section>

@@ -1,14 +1,43 @@
 namespace rel
 
-pub fn variables(r: Release, own: str) -> Vec<str> {
+priv fn basics(r: Release) -> Vec<str> {
     [
         "REL_PACKAGE=${r.package.name}",
         "REL_VERSION=${r.version}",
         "REL_TAG=${r.tag}",
         "REL_PRERELEASE=${prerelease_label(r.version)}",
-        "REL_NOTES=${std.path.join(own, "notes.md")}",
-        "REL_ARTIFACTS=${std.path.join(own, "artifacts")}",
     ]
+}
+
+pub fn variables(r: Release, own: str) -> Vec<str> {
+    let out = basics(r)
+    out.push("REL_LATEST=${if r.latest { "true" } else { "false" }}")
+    out.push("REL_NOTES=${std.path.join(own, "notes.md")}")
+    out.push("REL_ARTIFACTS=${std.path.join(own, "artifacts")}")
+    out
+}
+
+/// Runs the `prepare` commands, for example to update a lockfile after the version.
+pub fn run_prepare(src: str, releases: [Release]) needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
+    for r in releases {
+        for command in r.package.prepare {
+            say("[${r.package.name}] $command")
+            if !run_shown(std.path.join(src, r.package.dir), basics(r), ["sh", "-c", command.clone()])? { fail Fail { msg: "preparing ${r.package.name} failed at `$command`" } }
+        }
+    }
+}
+
+/// Updates the checkout `src` and names the files to commit. With `prepare` commands, it stages everything
+/// itself, before a build can change more, and names none.
+pub fn prepare_checkout(src: str, releases: [Release], notes: [Note], repository: Option<str>) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let changed = prepare(src, releases, notes, repository)?
+    let commands = false
+    for r in releases { if !r.package.prepare.is_empty() { commands = true } }
+    if !commands { return changed }
+    for path in changed { let _ = run(src, ["git", "add", "--", path.clone()])? }
+    run_prepare(src, releases)?
+    let _ = run(src, ["git", "add", "--all"])?
+    []
 }
 
 priv fn collect_artifacts(cwd: str, patterns: Vec<str>, into: str) needs { std.sys.Fs, std.sys.Process } fails { Fail } {

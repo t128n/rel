@@ -37,7 +37,7 @@ priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs, std.sy
     let .Some(p) = then else { fail Fail { msg: "no package had the tag ${r.tag} at that commit" } }
     if p.version != r.version { fail Fail { msg: "${r.tag} holds version ${p.version}, so it isn't a release made by rel" } }
     p.publish = r.package.publish.clone()
-    Release { package: p, version: r.version.clone(), tag: r.tag.clone(), items: [] }
+    Release { package: p, version: r.version.clone(), tag: r.tag.clone(), items: [], latest: r.latest }
 }
 
 priv fn land(c: Checkout, releases: [Release], changed: Vec<str>, start: Shipment) -> str needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
@@ -75,7 +75,11 @@ priv fn drive(c: Checkout, interrupts: std.sys.SignalWatcher, planned: Vec<Relea
     let releases = planned.clone()
     let changed: Vec<str> = []
     match start {
-        .Pending { notes, repository, .. } => changed = prepare(c.src, releases, notes, repository)?,
+        .Pending { notes, repository, .. } => changed = try {
+            let paths = prepare_checkout(c.src, releases, notes, repository)?
+            stop_if_interrupted(interrupts)?
+            paths
+        } catch { Fail { msg } => fail Fail { msg: "$msg; nothing was tagged or published" } },
         .Prepared => {},
         .Tagged => for i in 0..releases.len() { releases[i] = as_tagged(c, releases[i])? },
     }
@@ -88,7 +92,28 @@ priv fn drive(c: Checkout, interrupts: std.sys.SignalWatcher, planned: Vec<Relea
     commit
 }
 
-pub fn ship(root: str, commit: str, releases: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
-    for r in releases { check_tag_name(root, r.tag)? }
-    with_checkout(root, commit, |c, interrupts| drive(c, interrupts, releases, start)?)?
+/// GitHub shows one release per repository as the latest. Only the main package can have it, and only with its newest stable version.
+priv fn is_latest(w: Workspace, r: Release, refs: Map<str, str>) -> bool {
+    if prerelease_label(r.version) != "" { return false }
+    let main = if w.config.latest is .Some(name) { r.package.name == name } else { r.package.dir == "" || w.packages.len() == 1 }
+    if !main { return false }
+    for ref in refs.keys() {
+        for prefix in r.package.prefixes() {
+            let start = "refs/tags/$prefix"
+            if !ref.starts_with(start) { continue }
+            let version = ref[start.len()..].clone()
+            if is_version(version) && prerelease_label(version) == "" && is_newer(version, r.version) { return false }
+        }
+    }
+    true
+}
+
+pub fn ship(w: Workspace, commit: str, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
+    let refs = remote_refs(w.base)?
+    let releases = planned.clone()
+    for i in 0..releases.len() {
+        check_tag_name(w.base, releases[i].tag)?
+        releases[i].latest = is_latest(w, planned[i], refs)
+    }
+    with_checkout(w.base, commit, |c, interrupts| drive(c, interrupts, releases, start)?)?
 }

@@ -1,0 +1,23 @@
+namespace rel
+
+test "a key picks one version out of several" {
+    let json = "{\n\t\"version\": \"1.2.3\",\n\t\"app\": { \"version\": \"1.2.3\", \"x\": [\"1.2.3\"] }\n}\n"
+    assert set_key("a.json", json, "app.version", "1.2.3", "1.3.0")? == "{\n\t\"version\": \"1.2.3\",\n\t\"app\": { \"version\": \"1.3.0\", \"x\": [\"1.2.3\"] }\n}\n"
+    let chart = "version: 1.2.3 # chart\nappVersion: \"v1.2.3\" # app\n"
+    assert set_key("Chart.yaml", chart, "appVersion", "1.2.3", "1.3.0")? == "version: 1.2.3 # chart\nappVersion: \"v1.3.0\" # app\n"
+}
+
+test "a TOML key includes its table" {
+    let toml = "version = \"1.2.3\"\n[project]\nname = \"x\"\nversion = \"1.2.3\" # here\n[tool.x]\nversion = '1.2.3'\ny = { version = \"1.2.3\" }\n"
+    assert set_key("p.toml", toml, "version", "1.2.3", "1.3.0")? == toml.replace("version = \"1.2.3\"\n[project]", "version = \"1.3.0\"\n[project]")
+    assert set_key("p.toml", toml, "project.version", "1.2.3", "1.3.0")? == toml.replace("1.2.3\" # here", "1.3.0\" # here")
+    assert set_key("p.toml", toml, "tool.x.version", "1.2.3", "1.3.0")? == toml.replace("'1.2.3'", "'1.3.0'")
+}
+
+test "a key without the current version is refused" {
+    let refused: u64 = 0
+    for (path, text, key) in [("a.json", "{\"version\": \"1.0.0\", \"x\": \"1.2.3\"}", "version"), ("a.json", "{\"x\": \"1.2.3\"}", "version"), ("a.yaml", "x: 1.2.3\n", "x.y"), ("a.toml", "y = { x = \"1.2.3\" }\n", "y"), ("a.json", "{", "x")] {
+        refused += try { let _ = set_key(path, text, key, "1.2.3", "1.3.0")?; 0 } catch { Fail { .. } => 1 }
+    }
+    assert refused == 5
+}

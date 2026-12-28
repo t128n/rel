@@ -21,6 +21,16 @@ publish: pkg:git/github.com/t128n/rel@0.2.0#recipes/github.sh
 
 The two GitHub recipes publish to the repository of your `origin` remote if `gh` is signed in to its host. Otherwise `gh` chooses. Set `GH_HOST` or `GH_REPO` to choose another host or repository. `gh` can't upload files with `#` in the name.
 
+### The latest release on GitHub
+
+GitHub shows one release of a repository as the latest. With `github.sh`, only one package can get that place, and only with its newest stable version. It is the package at the top of the repository, or the only package. To choose another one, name it in `.rel/config.yml`:
+
+```yaml
+latest: api
+```
+
+If you have several packages, none at the top, and no `latest`, then no release becomes the latest. This needs `github.sh` from version `0.3.0` or later. Older versions leave the choice to GitHub.
+
 ## Use a recipe from another repository
 
 Any Git repository that you can reach over HTTPS can hold recipes. The package URL starts with the host:
@@ -72,6 +82,7 @@ To share a recipe between repositories, commit it to one of them, tag it, and us
 | `REL_VERSION` | `1.3.0` |
 | `REL_TAG` | `api@1.3.0` |
 | `REL_PRERELEASE` | `beta` for `1.3.0-beta.0`. Empty for a stable release |
+| `REL_LATEST` | `true` if this can be the latest release of the repository, otherwise `false`. Build commands get it too |
 | `REL_NOTES` | The path of a file with the changelog entry |
 | `REL_ARTIFACTS` | The path of a folder with the artifacts |
 

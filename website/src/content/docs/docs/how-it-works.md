@@ -8,7 +8,7 @@ description: What rel does during a release, in which order, and why.
 ## The steps
 
 1. Check out the commit into a temporary folder and fetch the recipes.
-2. Update the versions and changelogs, and delete the released notes.
+2. Update the versions and changelogs, delete the released notes, and run the `prepare` commands.
 3. Run the build and collect the artifacts.
 4. Push the commit and the tags.
 5. Run the recipes.

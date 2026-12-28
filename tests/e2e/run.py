@@ -1,4 +1,4 @@
-import concurrent.futures, json, os, shutil, signal, subprocess, sys, tempfile, time, traceback
+import concurrent.futures, json, os, pty, shutil, signal, subprocess, sys, tempfile, time, traceback
 
 REL = os.path.abspath(sys.argv[1])
 BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
@@ -43,8 +43,8 @@ class Repo:
     def push(s):
         s.git("add", "-A"); s.git("commit", "-qm", "work"); s.git("push", "-qu", "origin", "main")
 
-    def rel(s, *a, ok=True, fail="", cwd="", env={}):
-        r = subprocess.run([REL, *a], cwd=f"{s.w}/{cwd}", env={k: v for k, v in {**s.env, "FAIL": fail, **env}.items() if v is not None}, capture_output=True, text=True)
+    def rel(s, *a, ok=True, fail="", cwd="", env={}, text=""):
+        r = subprocess.run([REL, *a], input=text, cwd=f"{s.w}/{cwd}", env={k: v for k, v in {**s.env, "FAIL": fail, **env}.items() if v is not None}, capture_output=True, text=True)
         assert (r.returncode == 0) == ok, (a, r.returncode, r.stdout, r.stderr)
         assert os.listdir(s.tmp) == [] and len(s.git("worktree", "list").splitlines()) == 1, "left a checkout behind"
         return r.stdout + r.stderr
@@ -58,10 +58,10 @@ class Repo:
 
     def state(s): return s.refs(), s.git("rev-parse", "HEAD"), s.git("status", "--porcelain"), s.outside()
 
-    def merge_pr(s):
-        s.git("fetch", "-q"); s.git("merge", "-q", "--squash", "origin/rel/release"); s.git("commit", "-qm", "Release (#1)"); s.git("push", "-q")
+    def merge_pr(s, branch="rel/release"):
+        s.git("fetch", "-q"); s.git("merge", "-q", "--squash", f"origin/{branch}"); s.git("commit", "-qm", "Release (#1)"); s.git("push", "-q")
         d = s.outside()
-        for p in d["pulls"]: p["open"] = False
+        for p in d["pulls"]: p["open"] = p["open"] and p["head"] != branch
         json.dump(d, open(s.env["FAKE_DB"], "w"))
 
 
@@ -517,6 +517,106 @@ def rel_add_finds_the_repository_from_hooks_and_odd_folders():
     git = lambda *a: subprocess.run(["git", "-C", tree, *a], check=True, capture_output=True, text=True, env=r.env).stdout
     git("add", "y"); git("commit", "-qm", "y"); assert git("show", "--format=", "--name-only").split() == [".rel/api-hooked.md", "y"] and git("status", "--porcelain") == ""
     r = Repo(); odd = r.t + "/trail "; os.rename(r.w, odd); r.w = odd; r.rel("add", "-p", "api", "x"); assert "api-x.md" in os.listdir(odd + "/.rel")
+
+
+@case
+def check_finds_what_would_stop_a_release_and_changes_nothing():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); before = r.state(); assert "no problems in 2 packages and 1 note" in r.rel("check") and r.state() == before
+    r.git("remote", "set-url", "origin", "/nowhere"); r.rel("check")
+    r.write("api/package.json", '{"version": "0.9.0"}\n'); r.write(".rel/bad.md", "---\napi: patch\n---\n\nx\n"); r.write(".rel/worse.md", "x")
+    said = r.rel("check", ok=False); assert ".rel/bad.md" in said and ".rel/worse.md" in said and "found 2 problems" in said, said
+    os.remove(r.w + "/.rel/bad.md"); os.remove(r.w + "/.rel/worse.md"); said = r.rel("check", ok=False); assert "api: api/package.json has no version 1.0.0" in said and "found 1 problem\n" in said, said
+    r = Repo(config="publish: nope\nlatest: shop\n"); assert "`latest` in .rel/config.yml" in r.rel("check", ok=False); r.write(".rel/config.yml", "publish: nope\n"); assert "no recipe called `nope`" in r.rel("check", ok=False)
+
+
+@case
+def a_team_can_add_types_of_changes():
+    types = "types:\n  performance: {bump: fix, section: Performance}\n  chore: {bump: none}\n  docs:\n    section: Documentation\n"
+    r = Repo(config=CONFIG + types); r.rel("add", "-p", "api", "-t", "chore", "Tidy up"); r.rel("add", "-p", "api", "-t", "docs", "Explain retries")
+    shown = r.rel(); assert "api  1.0.0\n  docs      Explain retries\n  chore     Tidy up\n" in shown and "release with" not in shown, shown
+    r.push(); assert "nothing to release" in r.rel("release", "--yes", ok=False)
+    r.rel("add", "-p", "api", "-t", "performance", "Start faster"); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("release", "--yes")
+    assert r.releases()["api@1.0.1"]["body"] == "### Fixes\n\n- Fix login\n\n### Documentation\n\n- Explain retries\n\n### Performance\n\n- Start faster\n", r.releases()
+    assert os.listdir(r.w + "/.rel") == ["config.yml"]
+    said = r.rel("add", "-p", "api", "-t", "nope", "x", ok=False); assert "fix, feature, breaking, performance, chore, docs" in said, said
+    r.rel("pre", "beta", "-p", "api"); r.rel("add", "-p", "api", "-t", "performance", "Stop faster"); r.push(); r.rel("release", "--yes"); r.rel("pre", "exit", "-p", "api"); r.push(); r.rel("release", "--yes")
+    assert "### Performance\n\n- Stop faster" in r.releases()["api@1.0.2"]["body"]
+    for bad, why in (("fix: {bump: none}", "built in"), ("a: {bump: huge}", "should be breaking"), ("a: {bmp: fix}", "unknown setting"), ("A: {bump: fix}", "lowercase"), ("a: fix", "needs a `bump`")):
+        r.write(".rel/config.yml", f"types:\n  {bad}\n"); assert why in r.rel(ok=False), bad
+
+
+@case
+def every_package_can_have_its_own_pull_request():
+    r = Repo(config=CONFIG + "pr-mode: separate\n"); r.rel("add", "-p", "api", "-p", "web", "Fix login"); r.rel("add", "-p", "web", "-f", "Add search"); r.push(); r.rel("ci")
+    pulls = {p["head"]: p["title"] for p in r.outside()["pulls"]}; assert pulls == {"rel/release-api": "Release api 1.0.1", "rel/release-web": "Release web 1.1.0"}, pulls
+    r.merge_pr("rel/release-api"); r.rel("ci"); assert set(r.releases()) == {"api@1.0.1"} and "rel/release-api" not in r.refs() and "rel/release-web" in r.refs()
+    r.merge_pr("rel/release-web"); r.rel("ci"); assert set(r.releases()) == {"api@1.0.1", "web@1.1.0"} and "rel/release-web" not in r.refs()
+
+
+@case
+def changing_the_pull_request_mode_removes_the_old_branches():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("ci"); r.git("push", "-q", "origin", "main:refs/heads/rel/release-notes"); assert "rel/release" in r.refs()
+    r.write(".rel/config.yml", CONFIG + "pr-mode: separate\n"); r.push(); r.rel("ci"); assert "rel/release" not in r.refs() and "rel/release-api" in r.refs()
+    r.write(".rel/config.yml", CONFIG); r.push(); r.rel("ci"); assert "rel/release" in r.refs() and "rel/release-api" not in r.refs() and "rel/release-notes" in r.refs()
+
+
+@case
+def a_prepare_command_joins_the_release_commit():
+    extra = "prepare: 'cp package.json lock.json && echo $REL_VERSION > made.txt'\nbuild: echo built >> made.txt\n"
+    r = Repo(extra=extra); r.write("api/lock.json", "old\n"); r.rel("add", "-p", "api", "Fix login"); r.push(); assert "prepare   cp package.json" in r.rel("release", "--dry-run")
+    r.rel("ci"); r.merge_pr(); r.rel("ci"); assert '"version": "1.0.1"' in r.read("api/lock.json") and r.read("api/made.txt") == "1.0.1\n" and not os.path.exists(r.w + "/web/made.txt")
+    r.rel("add", "-p", "api", "Fix logout"); r.push(); r.rel("release", "--yes"); assert '"version": "1.0.2"' in r.read("api/lock.json") and r.read("api/made.txt") == "1.0.2\n" and "api@1.0.2" in r.refs()
+    r = Repo(extra="prepare: exit 3\n"); r.rel("add", "-p", "api", "Fix login"); r.push(); before = r.state(); said = r.rel("release", "--yes", ok=False); assert "preparing api failed" in said and "nothing was tagged" in said and r.state() == before, said
+
+
+@case
+def only_the_main_package_becomes_the_latest_release():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("release", "--yes"); assert r.releases()["api@1.0.1"]["latest"] is False
+    r.write(".rel/config.yml", CONFIG + "latest: web\n"); r.rel("add", "-p", "api", "-p", "web", "Fix logout"); r.push(); r.rel("release", "--yes"); made = r.releases(); assert made["web@1.0.1"]["latest"] is True and made["api@1.0.2"]["latest"] is False
+    r = Repo(); r.git("rm", "-qr", "web"); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("release", "--yes", ok=False, fail="npm"); r.git("pull", "-q"); assert r.releases()["api@1.0.1"]["latest"] is True
+    r.git("tag", "api@1.10.0"); r.git("push", "-q", "origin", "api@1.10.0"); d = r.outside(); d["releases"] = []; json.dump(d, open(r.env["FAKE_DB"], "w")); r.rel("release", "api@1.0.1", "--yes"); assert r.releases()["api@1.0.1"]["latest"] is False
+    r.rel("pre", "beta", "-p", "api"); r.rel("add", "-p", "api", "Fix menu"); r.push(); r.rel("release", "--yes"); assert r.releases()["api@1.0.2-beta.0"]["latest"] is False
+
+
+@case
+def scripts_can_read_the_plan_of_any_commit():
+    r = Repo(); r.rel("add", "-p", "api", "-f", 'Add "search"'); r.push(); old = r.git("rev-parse", "HEAD"); r.rel("add", "-p", "web", "Fix menu"); before = r.state()
+    api, web = json.loads(r.rel("--json"))["packages"]
+    assert api == {"name": "api", "path": "api", "version": "1.0.0", "prerelease": None, "next": {"version": "1.1.0", "tag": "api@1.1.0"}, "notes": [{"type": "feature", "text": 'Add "search"'}]} and web["next"]["version"] == "1.0.1"
+    for rev in (old, "main", "HEAD"): assert json.loads(r.rel("--json", "--rev", rev))["packages"][1]["next"] is None
+    assert "web  1.0.0\n" in r.rel("--rev", "main") and "no commit, branch or tag called nope" in r.rel("--rev", "nope", ok=False) and r.state() == before
+
+
+@case
+def a_changelog_entry_can_be_printed():
+    r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("release", "--yes"); r.rel("add", "-p", "api", "Fix logout"); r.push(); r.rel("release", "--yes")
+    assert r.rel("changelog", "api") == r.rel("changelog", cwd="api") == "### Fixes\n\n- Fix logout\n" and r.rel("changelog", "api@1.0.1") == "### Fixes\n\n- Fix login\n"
+    assert "no entry for 1.0.0" in r.rel("changelog", "web", ok=False) and "nope" in r.rel("changelog", "nope", ok=False)
+
+
+@case
+def a_release_can_be_prepared_here_and_finished_later():
+    r = Repo(); r.rel("add", "-p", "api", "-p", "web", "Fix login"); r.push(); refs = r.refs(); r.rel("prepare", "api"); assert r.refs() == refs and '"version": "1.0.1"' in r.read("api/package.json") and "- Fix login" in r.read("api/CHANGELOG.md") and "web: fix" in r.read(".rel/api-fix-login.md")
+    assert "commit and push" in r.rel("release", "--yes", ok=False); r.push(); r.rel("release", "api", "--yes"); assert set(r.releases()) == {"api@1.0.1"} and r.refs()["api@1.0.1"] == r.refs()["main"]
+    assert "no package called nope" in r.rel("prepare", "nope", ok=False) and "nothing to release" in r.rel("prepare", "api", ok=False)
+
+
+@case
+def version_files_can_name_a_key():
+    r = Repo(config=None); r.write("api/.rel.yml", "version: 1.0.0\nversion-files: ['app.json#a.version', 'app.json#b.version', 'chart.yaml#appVersion', 'p.toml#project.version']\n")
+    r.write("api/app.json", '{"a": {"version": "1.0.0"}, "b": {"version": "1.0.0"}, "c": {"version": "1.0.0"}}\n'); r.write("api/chart.yaml", "version: 1.0.0\nappVersion: 1.0.0 # x\n"); r.write("api/p.toml", '[project]\nversion = "1.0.0"\n[tool]\nversion = "1.0.0"\n')
+    r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("check"); r.rel("release", "--yes")
+    assert json.loads(r.read("api/app.json")) == {"a": {"version": "1.0.1"}, "b": {"version": "1.0.1"}, "c": {"version": "1.0.0"}} and r.read("api/chart.yaml") == "version: 1.0.0\nappVersion: 1.0.1 # x\n" and r.read("api/p.toml") == '[project]\nversion = "1.0.1"\n[tool]\nversion = "1.0.0"\n'
+
+
+@case
+def a_note_can_come_from_standard_input_or_from_questions():
+    r = Repo(); r.rel("add", "-p", "api", "-b", "-", text="Rename timeout\n\nUse `timeoutMs`.\n"); assert r.read(".rel/api-rename-timeout-use-timeoutms.md") == "---\napi: breaking\n---\n\nRename timeout\n\nUse `timeoutMs`.\n", os.listdir(r.w + "/.rel")
+    assert "say what changed" in r.rel("add", "-p", "api", "-", ok=False)
+    ours, theirs = pty.openpty(); p = subprocess.Popen([REL, "add"], cwd=r.w, env=r.env, stdin=theirs, stderr=subprocess.PIPE, text=True); os.close(theirs)
+    for question, answer in (("which packages", "api, web"), ("what type", "feature"), ("what changed", "Add search")):
+        assert question in p.stderr.readline(); os.write(ours, (answer + "\n").encode())
+    said = p.communicate(timeout=8)[1]; os.close(ours); assert p.returncode == 0 and r.read(".rel/api-add-search.md") == "---\napi: feature\nweb: feature\n---\n\nAdd search\n", said
 
 
 def attempt(f):

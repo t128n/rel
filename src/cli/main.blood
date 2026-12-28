@@ -3,10 +3,15 @@ namespace rel
 priv const HELP: str = "rel: notes in, releases out
 
   rel add \"Fix the login\"     add a note (a fix; -f for a feature, -b for a breaking change)
-  rel                         show what's pending
+  rel add -t TYPE \"...\"       add a note of another type; without a text, rel asks
+  rel add -                   take the text from standard input
+  rel                         show what's pending; --json for scripts, --rev for another commit
+  rel check                   for pull requests: find what would stop the next release
   rel release                 prepare and ship everything pending
   rel release api             only this package
   rel release api@1.3.0       publish a tagged release again after a failure
+  rel prepare                 only update versions and changelogs, here
+  rel changelog api           show the newest entry of a changelog, or that of a tag
   rel pre beta                make beta releases of a package; `rel pre exit` goes back to stable
   rel ci                      for CI: ship what's merged, keep the release PR up to date
 
@@ -17,8 +22,11 @@ priv const HELP: str = "rel: notes in, releases out
 
 priv fn dispatch(c: Command) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     match c {
-        .Status => status()?,
-        .Add { text, kind, packages } => add(text, kind, packages)?,
+        .Status { json, revision } => status(json, revision)?,
+        .Add { text, word, packages } => add(text, word, packages)?,
+        .Check => check()?,
+        .Prepare { packages } => prepare_here(packages)?,
+        .Changelog { target } => show_changelog(target)?,
         .Pre { label, packages } => pre(label, packages)?,
         .Release { targets, consent } => release(targets, consent)?,
         .Ci => ci(load_workspace(open_repo(".")?.root)?)?,

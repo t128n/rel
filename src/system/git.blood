@@ -52,6 +52,10 @@ pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails {
 
 pub fn ref_sha(refs: Map<str, str>, name: str) -> str { refs.lookup(name) ?? "" }
 
+pub fn commit_of(root: str, revision: str) -> str needs { std.sys.Process } fails { Fail } {
+    try { run(root, ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", "$revision^{commit}"])? } catch { _ => fail Fail { msg: "there's no commit, branch or tag called $revision" } }
+}
+
 pub fn commit(src: str, changed: [str], message: str) -> str needs { std.sys.Process } fails { Fail } {
     for path in changed { let _ = run(src, ["git", "add", "--", path.clone()])? }
     let argv: Vec<str> = ["git"]

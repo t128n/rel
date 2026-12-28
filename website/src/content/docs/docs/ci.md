@@ -55,10 +55,44 @@ With `rel ci`, GitHub Actions keeps a release pull request open. You release by 
 
 Add a step that installs whatever your build needs before `rel ci`. For the official `npm.sh` recipe, also sign in to npm in that job.
 
+## One pull request for each package
+
+With several packages, you can release each one by merging its own pull request:
+
+```yaml
+pr-mode: separate
+```
+
+`rel ci` then uses a branch for each package, such as `rel/release-api`. If packages share a lockfile or a version file, stay with one pull request, because separate ones would conflict.
+
+## Check pull requests
+
+`rel check` finds mistakes before you merge them: notes and settings that `rel` can't read, version files that don't contain the current version, and missing recipes in `.rel/recipes`. It needs no token:
+
+```yaml
+name: check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  rel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gh release download --repo t128n/rel --pattern rel-linux-x86_64 --output rel
+          chmod +x rel
+          ./rel check
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+It doesn't fetch recipes from other repositories or look at existing tags. `rel ci` and `rel release` do that.
+
 ## Good to know
 
-- To change the text of a release, edit the notes in `.rel/` on `main`. `rel` overwrites the `rel/release` branch each time. If you delete the last note, `rel` removes the branch, which closes the pull request.
-- Run `rel ci` on one branch only. Two branches would overwrite each other's `rel/release`.
+- To change the text of a release, edit the notes in `.rel/` on `main`. `rel` overwrites its release branches each time. If you delete the last note, `rel` removes the branch, which closes the pull request.
+- Run `rel ci` on one branch only. Two branches would overwrite each other's release branches.
 - `fetch-depth: 0` gives `rel` the full history. Without it, the release notes don't [link to pull requests](notes.md#links).
 - Pull requests that the default token opens don't start other workflows. If your release pull request needs checks, give `rel ci` a token from a GitHub App or a personal access token.
 - On GitHub Enterprise Server, `gh` reads its token from `GH_ENTERPRISE_TOKEN` instead of `GH_TOKEN`. Use that name for the `rel ci` step.

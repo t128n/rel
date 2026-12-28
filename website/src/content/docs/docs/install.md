@@ -5,14 +5,14 @@ description: Download rel for Linux or macOS.
 
 `rel` runs on:
 
-- Linux x86-64 with glibc 2.34 or later
+- Linux with glibc 2.34 or later, on x86-64 or, from version 0.3.0, ARM64
 - macOS 15 or later with Apple silicon
 
 It needs `git`. To publish to GitHub you also need the [GitHub CLI](https://cli.github.com), signed in.
 
 ## Download it
 
-On Linux:
+On Linux. For ARM64, replace `x86_64` with `arm64`:
 
 ```sh
 mkdir -p ~/.local/bin

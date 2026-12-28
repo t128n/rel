@@ -1,0 +1,26 @@
+namespace rel
+
+/// Everything that would stop the next release and that shows without a build or the network.
+pub fn find_problems(base: str) -> Scan needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let found = scan(base)?
+    if !found.problems.is_empty() { return found }
+    let w = found.w.clone()
+    let releases: Vec<Release> = []
+    let recipes: Vec<str> = []
+    if w.config.pr is .Some(name) { recipes.push(name.clone()) }
+    for p in w.packages {
+        for name in p.publish { if !recipes.contains(name) { recipes.push(name.clone()) } }
+        try {
+            check_tag_name(base, p.tag(p.version))?
+            if next_release(p, w)? is .Some(r) {
+                let _ = plan_edits(base, [r.clone()], .None)?
+                releases.push(r)
+            }
+        } catch { Fail { msg } => found.problems.push("${p.name}: $msg") }
+    }
+    if found.problems.is_empty() { try { let _ = plan_edits(base, releases, .None)? } catch { Fail { msg } => found.problems.push(msg) } }
+    for name in recipes {
+        try { if parse_recipe(name)? is .Local(_) { let _ = recipe_path(base, "", name)? } } catch { Fail { msg } => found.problems.push(msg) }
+    }
+    found
+}
