@@ -1,60 +1,61 @@
 ---
-import { add, nextChangelog, nextVersion, start } from '../lib/demo.mjs';
+import { add, nextVersion, start } from '../lib/demo.mjs';
+import { proof } from '../lib/proof.mjs';
 
 const first = add(add(start('1.4.2'), 'fix', 'Fix a crash when you sign in with an expired session'), 'feature', 'Export a report as CSV');
+const kinds = [
+	{ kind: 'fix', name: 'Fix' },
+	{ kind: 'feature', name: 'Feature' },
+	{ kind: 'breaking', name: 'Breaking' },
+];
 ---
 
 <div class="demo" data-state={JSON.stringify(first)}>
 	<form>
-		<label class="text">Change <input name="text" autocomplete="off" maxlength="120" value="Remove the old export format" /></label>
-		<label>
-			Kind
-			<select name="kind">
-				<option value="fix">Fix</option>
-				<option value="feature">Feature</option>
-				<option value="breaking" selected>Breaking</option>
-			</select>
-		</label>
+		<label class="text">What changed? <input name="text" autocomplete="off" maxlength="120" value="Remove the old export format" /></label>
+		<fieldset>
+			<legend class="hidden">Kind</legend>
+			{kinds.map(({ kind, name }) => (
+				<label><input type="radio" name="kind" value={kind} checked={kind === 'breaking'} /><span class="mark" data-kind={kind}>{name}</span></label>
+			))}
+		</fieldset>
 		<button type="submit">Add note</button>
 		<button type="button" name="release">Release {nextVersion(first)}</button>
 		<button type="reset">Reset</button>
 	</form>
-	<div class="panes">
-		<section>
-			<h3 id="terminal">Terminal</h3>
-			<pre data-part="terminal" tabindex="0" role="log" aria-labelledby="terminal">{first.terminal}</pre>
-		</section>
-		<section>
-			<h3 id="changelog">Next CHANGELOG.md</h3>
-			<pre data-part="changelog" tabindex="0" aria-labelledby="changelog">{nextChangelog(first)}</pre>
-		</section>
-	</div>
+	<section aria-label="Changelog" class="proof" set:html={proof(first)} />
+	<h3 id="terminal">Terminal</h3>
+	<pre tabindex="0" role="log" aria-labelledby="terminal">{first.terminal}</pre>
 </div>
 
 <script>
-	import { add, nextChangelog, nextVersion, release, type Kind, type State } from '../lib/demo.mjs';
+	import { add, nextVersion, release, type Kind, type State } from '../lib/demo.mjs';
+	import { proof } from '../lib/proof.mjs';
 
 	const demo = document.querySelector<HTMLElement>('.demo')!;
 	const form = demo.querySelector('form')!;
 	const text = form.querySelector<HTMLInputElement>('[name=text]')!;
-	const kind = form.querySelector<HTMLSelectElement>('[name=kind]')!;
 	const releaseButton = form.querySelector<HTMLButtonElement>('[name=release]')!;
-	const [terminal, changelog] = demo.querySelectorAll('pre');
+	const headline = document.querySelector<HTMLElement>('#next-version')!;
+	const calm = matchMedia('(prefers-reduced-motion: reduce)');
 	const first: State = JSON.parse(demo.dataset.state!);
 	let state = first;
 
 	function show(next: State) {
 		state = next;
 		const version = nextVersion(state);
-		terminal.textContent = state.terminal;
-		changelog.textContent = nextChangelog(state);
-		demo.querySelector('#changelog')!.textContent = version ? 'Next CHANGELOG.md' : 'CHANGELOG.md';
+		demo.querySelector('pre')!.textContent = state.terminal;
+		demo.querySelector('.proof')!.innerHTML = proof(state);
 		releaseButton.textContent = version ? `Release ${version}` : 'Release';
+		const shown = version ?? state.version;
+		if (headline.textContent === shown) return;
+		headline.textContent = shown;
+		if (!calm.matches) headline.animate({ clipPath: ['inset(-20% 100% -20% 0)', 'inset(-20% -10% -20% 0)'] }, { duration: 450, easing: 'ease-out' });
 	}
 
 	form.addEventListener('submit', (event) => {
 		event.preventDefault();
-		show(add(state, kind.value as Kind, text.value));
+		show(add(state, new FormData(form).get('kind') as Kind, text.value));
 		text.value = '';
 	});
 	releaseButton.addEventListener('click', () => show(release(state)));

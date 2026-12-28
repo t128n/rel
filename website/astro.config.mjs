@@ -26,6 +26,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'rel',
+			logo: { light: './src/assets/rel-light.svg', dark: './src/assets/rel-dark.svg', replacesTitle: true },
 			favicon: '/favicon.svg',
 			social: [{ icon: 'github', label: 'GitHub', href: repository }],
 			editLink: { baseUrl: `${repository}/edit/main/website/` },

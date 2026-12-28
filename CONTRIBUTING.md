@@ -52,6 +52,13 @@ npm run dev
 - Run `npm run build` and `npm run check` before you push. The check finds broken links.
 - The version demo on the landing page repeats some of the code of `rel` in `website/src/lib/demo.mjs`. After you change how versions, notes, or changelogs work, compare the two with `node website/scripts/check-demo.mjs ./rel`.
 
+The brand is an editor's red pencil on a printed page:
+
+- Red marks what an editor would do: strike out, underline, or write in the margin. Use it for nothing else, except the main button and the errata.
+- Underline a fix once, a feature twice, and a breaking change three times.
+- Handwriting is for versions and short remarks. Keep commands, rules, and errors in print.
+- The logo is `release` with `ease` struck out. `src/assets` and `favicon.svg` hold it as outlines.
+
 The `website` workflow publishes `main` to GitHub Pages.
 
 ## Describe your change

@@ -1,12 +1,11 @@
 :root {
 	color-scheme: light dark;
-	--ground: light-dark(#fff, #101513);
-	--panel: light-dark(#f5f7f6, #181f1c);
-	--ink: light-dark(#17211d, #e4eae7);
-	--soft: light-dark(#54635c, #9dada5);
-	--rule: light-dark(#d9e0dc, #2c3632);
-	--field: light-dark(#7f8d86, #6c7c74);
-	--accent: light-dark(#176b4d, #7fd0ae);
+	--paper: light-dark(#fff, #151515);
+	--ink: light-dark(#111, #f0f0f0);
+	--soft: light-dark(#5e5e5e, #a6a6a6);
+	--rule: light-dark(#111, #6b6b6b);
+	--red: light-dark(#d4001a, #ff5c6c);
+	--gutter: max(clamp(1.25rem, 6vw, 5rem), (100vw - 72rem) / 2);
 }
 
 * {
@@ -15,70 +14,119 @@
 }
 
 html {
-	background: var(--ground);
+	background: var(--paper);
 	color: var(--ink);
-	font: 1rem/1.6 'Libre Franklin Variable', sans-serif;
+	font: 1.1875rem/1.55 'STIX Two Text Variable', Georgia, serif;
 	-webkit-text-size-adjust: 100%;
 }
 
-body {
-	max-width: 70rem;
-	margin-inline: auto;
-	padding-inline: clamp(1rem, 4vw, 2rem);
-}
-
 h1,
-h2 {
-	font-weight: 650;
-	line-height: 1.2;
+h2,
+.name {
+	font-weight: 500;
+	letter-spacing: -0.035em;
 }
 
 h1 {
-	font-size: clamp(1.75rem, 4vw, 2.25rem);
-	letter-spacing: -0.015em;
+	max-width: 10em;
+	font-size: clamp(2.5rem, 9.2vw, 6.75rem);
+	letter-spacing: -0.045em;
+	line-height: 1.04;
 }
 
 h2 {
-	font-size: 1.25rem;
+	font-size: clamp(2rem, 4vw, 3rem);
+	line-height: 1.05;
+	text-wrap: balance;
 }
 
-h3,
-.panes h2 {
+h3 {
 	margin-bottom: 0.4rem;
-	font-size: 0.875rem;
+	font-size: 1rem;
 	font-weight: 600;
 }
 
 a {
-	color: var(--accent);
-	text-underline-offset: 0.2em;
+	color: inherit;
+	text-decoration-color: var(--red);
+	text-decoration-thickness: 2px;
+	text-underline-offset: 0.22em;
+}
+
+a:hover {
+	color: var(--red);
 }
 
 :focus-visible {
-	outline: 2px solid var(--accent);
-	outline-offset: 2px;
+	outline: 3px solid var(--red);
+	outline-offset: 3px;
 }
 
 code,
 pre {
 	font-family: 'Commit Mono', monospace;
-	font-size: 0.875rem;
+	font-size: 0.8em;
 }
 
 pre {
 	overflow-x: auto;
-	padding: 0.8rem 1rem;
-	border: 1px solid var(--rule);
-	background: var(--panel);
-	font-size: 0.8125rem;
-	line-height: 1.6;
+	padding-block: 0.9rem;
+	border-block: 1px solid var(--rule);
+	font-size: 0.875rem;
+	line-height: 1.65;
+}
+
+/* The pencil: what the editor writes, strikes out, and underlines. */
+.pen {
+	color: var(--red);
+	font-family: 'Reenie Beanie', cursive;
+	font-weight: 400;
+	letter-spacing: 0;
+	line-height: 0.95;
+}
+
+s {
+	position: relative;
+	color: var(--soft);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+s::after {
+	position: absolute;
+	inset: 0.38em -0.1em auto -0.06em;
+	height: 0.46em;
+	background: var(--red);
+	clip-path: polygon(0 52%, 12% 40%, 30% 50%, 52% 36%, 74% 46%, 100% 30%, 99% 48%, 76% 62%, 50% 54%, 28% 66%, 10% 58%, 0 70%);
+	content: '';
+}
+
+.mark {
+	--pencil: var(--red);
+	padding-bottom: calc(var(--lines) * 5px - 3px);
+	background: repeating-linear-gradient(to top, var(--pencil) 0 2px, transparent 2px 5px) 0 100% / 100% calc(var(--lines) * 5px - 3px) no-repeat;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+}
+
+.mark[data-kind='fix'] { --lines: 1; }
+.mark[data-kind='feature'] { --lines: 2; }
+.mark[data-kind='breaking'] { --lines: 3; }
+
+.hidden {
+	position: absolute;
+	overflow: hidden;
+	width: 1px;
+	height: 1px;
+	clip-path: inset(50%);
 }
 
 .skip {
 	position: absolute;
 	left: -99rem;
+	z-index: 1;
 	padding: 0.5rem 1rem;
-	background: var(--ground);
+	background: var(--paper);
 }
 
 .skip:focus {
@@ -91,105 +139,331 @@ header {
 	flex-wrap: wrap;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 0.25rem 1.5rem;
-	padding-block: 1rem;
-	border-bottom: 1px solid var(--rule);
+	gap: 0.5rem 1.5rem;
+	padding: 1.25rem var(--gutter);
 }
 
 .name {
 	color: inherit;
-	font-size: 1.25rem;
-	font-weight: 700;
+	font-size: 2.5rem;
+	font-weight: 600;
+	line-height: 1.2;
 	text-decoration: none;
+}
+
+.name:hover {
+	color: inherit;
 }
 
 nav {
 	display: flex;
-	gap: 1.25rem;
+	gap: 1.5rem;
 }
 
-nav a {
-	color: inherit;
-	text-decoration: none;
-}
-
-nav a:hover {
-	text-decoration: underline;
+nav a:not(:hover) {
+	text-decoration-color: transparent;
 }
 
 .intro {
-	padding-block: 2.5rem 2rem;
+	padding: clamp(1.75rem, 5vw, 4rem) var(--gutter) 3.5rem;
 }
 
-.intro > p {
-	max-width: 42rem;
-	margin-top: 0.6rem;
-	font-size: 1.125rem;
+h1 .pen {
+	display: inline-block;
+	font-size: 1.4em;
+	line-height: 0.6;
+	rotate: -5deg;
+	translate: 0 0.06em;
 }
 
-dl {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.25rem 2rem;
-	margin-block: 1.25rem;
-}
-
-dl div {
-	display: flex;
-	gap: 0.5rem;
-}
-
-dt {
-	font-weight: 600;
-}
-
-dd {
-	color: var(--soft);
-}
-
-.panes {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-	gap: 1rem 1.5rem;
-}
-
-.panes > section {
-	min-width: 0;
-}
-
+.start,
 .row {
 	display: grid;
-	grid-template-columns: 13rem minmax(0, 1fr);
-	gap: 1rem 2.5rem;
+	grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+	gap: 1.75rem clamp(2rem, 6vw, 5rem);
 	align-items: start;
-	padding-block: 1.75rem;
+}
+
+.start {
+	margin-top: clamp(2.25rem, 5vw, 3.5rem);
+}
+
+.start > p {
+	font-size: 1.375rem;
+	line-height: 1.45;
+}
+
+.install {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1.5rem;
+}
+
+.install > label,
+.install button,
+fieldset label {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	cursor: pointer;
+}
+
+.install > label:has(:checked) {
+	text-decoration: underline 3px var(--red);
+	text-underline-offset: 0.35em;
+}
+
+input[type='radio'] {
+	position: absolute;
+	opacity: 0;
+}
+
+label:has([type='radio']:focus-visible) {
+	outline: 3px solid var(--red);
+	outline-offset: 3px;
+}
+
+.install button {
+	margin-left: auto;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--red);
+	font: inherit;
+}
+
+.install > div {
+	display: none;
+	width: 100%;
+}
+
+.install:has([value='linux']:checked) #linux,
+.install:has([value='macos']:checked) #macos {
+	display: block;
+}
+
+.install p {
+	margin-top: 0.6rem;
+	color: var(--soft);
+	font-size: 1rem;
+}
+
+.demo {
+	padding: 3rem var(--gutter) 4rem;
 	border-top: 1px solid var(--rule);
 }
 
-.row.wide {
-	grid-template-columns: minmax(0, 1fr);
+.demo form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 1rem 1.5rem;
+}
+
+.text {
+	display: grid;
+	flex: 1 1 19rem;
+	font-size: 1rem;
+}
+
+.text input {
+	width: 100%;
+	height: 2.75rem;
+	padding: 0;
+	border: 0;
+	border-bottom: 2px solid var(--ink);
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	font: 1.5rem 'STIX Two Text Variable', Georgia, serif;
+}
+
+fieldset {
+	display: flex;
+	gap: 1.25rem;
+	padding: 0;
+	border: 0;
+}
+
+fieldset .mark {
+	--pencil: light-dark(#b5b5b5, #666);
+	align-self: start;
+	margin-top: 0.5rem;
+	color: var(--soft);
+}
+
+fieldset :checked + .mark {
+	--pencil: var(--red);
+	color: var(--ink);
+}
+
+.demo button {
+	height: 2.75rem;
+	padding-inline: 1.1rem;
+	border: 1.5px solid var(--ink);
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+	font: 1.0625rem 'STIX Two Text Variable', Georgia, serif;
+	font-variant-numeric: tabular-nums;
+}
+
+.demo button:hover {
+	background: var(--ink);
+	color: var(--paper);
+}
+
+.demo [name='release'] {
+	border-color: var(--red);
+	background: var(--red);
+	color: var(--paper);
+	font-weight: 600;
+}
+
+.demo [name='release']:hover {
+	border-color: var(--ink);
+}
+
+.demo [type='reset'] {
+	padding-inline: 0;
+	border-color: transparent;
+	color: var(--soft);
+}
+
+.demo [type='reset']:hover {
+	background: none;
+	color: var(--red);
+}
+
+.proof {
+	display: grid;
+	gap: 2rem;
+	margin-block: 3rem 2.5rem;
+}
+
+.entry {
+	margin-inline: 13rem 17rem;
+	padding-left: calc(1.6rem + 4px);
+	overflow-wrap: anywhere;
+	color: var(--soft);
+}
+
+.entry h3 {
+	margin: 0;
+	font-size: 2.25rem;
+	font-weight: 500;
+	letter-spacing: -0.02em;
+	line-height: 1.1;
+}
+
+.entry h4 {
+	margin-top: 0.8rem;
+	font-size: 1rem;
+	font-weight: 500;
+	font-style: italic;
+}
+
+.entry p {
+	padding-block: 0.15rem;
+	font-size: 1.3125rem;
+}
+
+.insert {
+	display: grid;
+	grid-template-columns: 11rem minmax(0, 1fr) 15rem;
+	gap: 2rem;
+}
+
+.insert .entry {
+	margin: 0;
+	border-left: 4px solid var(--red);
+	border-radius: 1rem 0 0 1rem / 2rem;
+	padding: 0.25rem 0 0.25rem 1.6rem;
+	color: var(--ink);
+}
+
+.insert .pen {
+	font-size: 2.25rem;
+}
+
+.insert .pen:first-child {
+	font-size: 3rem;
+	text-align: right;
+}
+
+.demo pre {
+	min-height: 12rem;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.row {
+	padding: clamp(2.5rem, 5vw, 4rem) var(--gutter);
+	border-top: 1px solid var(--rule);
 }
 
 .row > div:first-child > a {
 	display: inline-block;
-	margin-top: 0.35rem;
-	font-size: 0.9375rem;
+	margin-top: 0.9rem;
 }
 
-.row p {
-	margin-bottom: 0.75rem;
+.row p:not(:last-child),
+.row ol:not(:last-child) {
+	margin-bottom: 1rem;
 }
 
 .row pre + h3 {
-	margin-top: 1rem;
+	margin-top: 1.5rem;
 }
 
 .row :is(ol, ul) {
-	padding-left: 1.25rem;
+	padding-left: 1.4rem;
 }
 
 .row li + li {
+	margin-top: 0.45rem;
+}
+
+.edit {
+	font-size: 1.375rem;
+}
+
+/* A line that can wrap needs a strike that wraps with it. */
+.edit s {
+	text-decoration: line-through 3px var(--red);
+	white-space: normal;
+}
+
+.edit s::after {
+	content: none;
+}
+
+.edit .pen {
+	display: block;
 	margin-top: 0.3rem;
+	font-size: 2.5rem;
+}
+
+.row .cut {
+	margin-block: 1rem;
+	padding-top: 0.4rem;
+	border-top: 3px solid var(--red);
+	font-size: 2.125rem;
+}
+
+.row .packages {
+	display: grid;
+	gap: 0.4rem;
+	margin-bottom: 1.25rem;
+	padding: 0;
+	font-size: 1.625rem;
+	list-style: none;
+}
+
+.packages .pen {
+	margin-left: 0.6rem;
+	font-size: 2.5rem;
 }
 
 table {
@@ -200,98 +474,81 @@ table {
 
 th,
 td {
-	padding: 0.45rem 1.25rem 0.45rem 0;
-	border-bottom: 1px solid var(--rule);
+	padding: 0.5rem 1.25rem 0.5rem 0;
+	border-bottom: 1px solid light-dark(#ccc, #444);
 	text-align: left;
 	vertical-align: top;
 }
 
 th {
-	font-size: 0.875rem;
+	font-size: 1rem;
 	font-weight: 600;
-}
-
-.row > table > :first-child > tr:first-child > * {
-	padding-top: 0;
 }
 
 tr > :last-child {
 	padding-right: 0;
 }
 
-.demo form {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: end;
-	gap: 0.75rem;
-	margin-bottom: 1rem;
+.versions td {
+	padding-block: 0.8rem;
+	vertical-align: middle;
 }
 
-.demo label {
-	display: grid;
-	gap: 0.2rem;
-	font-size: 0.875rem;
-	font-weight: 600;
+.versions .mark {
+	font-size: 1.625rem;
 }
 
-.demo .text {
-	flex: 1 1 18rem;
+.versions code {
+	display: block;
+	margin-top: 0.5rem;
+	color: var(--soft);
 }
 
-.demo :is(input, select, button) {
-	height: 2.5rem;
-	padding-inline: 0.75rem;
-	border: 1px solid var(--field);
-	border-radius: 3px;
-	background: var(--ground);
-	color: var(--ink);
-	font: 1rem 'Libre Franklin Variable', sans-serif;
+.versions .pen {
+	font-size: 2.75rem;
 }
 
-.demo button {
-	cursor: pointer;
-	font-weight: 550;
+.errata {
+	border: 0;
+	background: #c40018;
+	color: #fff;
 }
 
-.demo button:hover {
-	background: var(--panel);
-}
+@media (max-width: 60rem) {
+	.entry {
+		margin-inline: 0;
+	}
 
-.demo [type='submit'] {
-	border-color: var(--accent);
-	background: var(--accent);
-	color: var(--ground);
-}
+	.insert {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.75rem;
+	}
 
-.demo [type='submit']:hover {
-	background: var(--ink);
-}
-
-.demo pre {
-	height: 21rem;
-	overflow: auto;
-	overflow-wrap: anywhere;
-	white-space: pre-wrap;
+	.insert .pen:first-child {
+		text-align: left;
+	}
 }
 
 @media (max-width: 48rem) {
+	.start,
 	.row {
 		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.demo pre {
-		height: 14rem;
 	}
 
 	th,
 	td {
 		padding-right: 0.75rem;
 	}
-
 }
 
-@media (min-width: 22rem) {
+@media (min-width: 30rem) {
 	td code {
 		white-space: nowrap;
+	}
+}
+
+@media (max-width: 30rem) {
+	td code {
+		overflow-wrap: anywhere;
 	}
 }
