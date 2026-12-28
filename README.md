@@ -35,3 +35,7 @@ chmod +x ~/.local/bin/rel
 - [Commands and settings](https://t128n.github.io/rel/docs/reference/)
 
 To change `rel` itself, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
