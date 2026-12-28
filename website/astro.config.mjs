@@ -26,7 +26,6 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'rel',
-			logo: { src: './src/mark.svg', alt: '' },
 			favicon: '/favicon.svg',
 			social: [{ icon: 'github', label: 'GitHub', href: repository }],
 			editLink: { baseUrl: `${repository}/edit/main/website/` },
@@ -38,7 +37,7 @@ export default defineConfig({
 					label: 'Guides',
 					items: ['docs/setup', 'docs/notes', 'docs/ci', 'docs/prereleases', 'docs/recipes', 'docs/troubleshooting'],
 				},
-				{ label: 'Look things up', items: ['docs/reference', 'docs/how-it-works'] },
+				{ label: 'Reference', items: ['docs/reference', 'docs/how-it-works'] },
 			],
 		}),
 	],

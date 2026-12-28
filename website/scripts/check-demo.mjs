@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
-import { add, nextChangelog, release, remove, start } from '../src/lib/demo.mjs';
+import { add, nextChangelog, release, start } from '../src/lib/demo.mjs';
 
 const rel = resolve(process.argv[2] ?? 'rel');
 const bin = mkdtempSync(join(tmpdir(), 'rel-demo-'));
@@ -57,7 +57,6 @@ for (const version of ['1.4.2', '0.4.2']) {
 	step(add(state, 'fix', '- Größe, 한국어 and \\ too'));
 	step(add(state, 'fix', '한국어'));
 	step(add(state, 'fix', '   '));
-	step(remove(state, 'hello-export-a-report-as-csv.md'));
 	const promised = nextChangelog(state);
 	step(release(state));
 	assert.equal(state.changelog, promised);
@@ -65,7 +64,6 @@ for (const version of ['1.4.2', '0.4.2']) {
 	step(add(state, 'feature', 'New layout'));
 	step(release(state));
 	step(add(state, 'fix', 'Fix the login'));
-	step(remove(state, 'hello-fix-the-login.md'));
 }
 rmSync(bin, { recursive: true });
 console.log(`The demo matches rel in ${compared} steps.`);

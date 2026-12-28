@@ -13,7 +13,7 @@ hello  0.0.0 -> 0.1.0
 release with `rel release`
 ```
 
-Try it in the browser, and read the docs, at [t128n.github.io/rel](https://t128n.github.io/rel/).
+Docs: [t128n.github.io/rel](https://t128n.github.io/rel/docs/)
 
 ## Install
 

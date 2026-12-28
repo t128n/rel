@@ -20,17 +20,14 @@ export const start = (version) => ({
 	terminal: '',
 });
 
-/** Which of the three numbers a kind of change raises: 0, 1 or 2. @type {(version: string, kind: Kind) => number} */
-export const position = (version, kind) => (kind === 'fix' ? 2 : kind === 'feature' || version.startsWith('0.') ? 1 : 0);
-
-/** @type {(state: State) => string | null} */
+/** Before 1.0.0, a breaking change raises the middle number. @type {(state: State) => string | null} */
 export function nextVersion({ version, notes }) {
 	if (!notes.length) return null;
-	const raised = Math.min(...notes.map((note) => position(version, note.kind)));
-	return version
-		.split('.')
-		.map((number, i) => (i < raised ? number : i === raised ? Number(number) + 1 : 0))
-		.join('.');
+	const kinds = notes.map((note) => note.kind);
+	const [major, minor, patch] = version.split('.').map(Number);
+	if (kinds.includes('breaking') && major > 0) return `${major + 1}.0.0`;
+	if (kinds.includes('breaking') || kinds.includes('feature')) return `${major}.${minor + 1}.0`;
+	return `${major}.${minor}.${patch + 1}`;
 }
 
 /** @type {(text: string) => string} */
@@ -89,12 +86,6 @@ export function add(state, kind, input) {
 	return { ...next, terminal: `${command}noted a ${kind} for ${PACKAGE} in .rel/${file}\n$ rel\n${status(next)}` };
 }
 
-/** @type {(state: State, file: string) => State} */
-export function remove(state, file) {
-	const next = { ...state, notes: state.notes.filter((note) => note.file !== file) };
-	return { ...next, terminal: `$ git rm -qf .rel/${file}\n$ rel\n${status(next)}` };
-}
-
 /** @type {(state: State) => State} */
 export function release(state) {
 	const version = nextVersion(state);
@@ -117,10 +108,4 @@ export function release(state) {
 			'',
 		].join('\n'),
 	};
-}
-
-/** The same notes on another version. @type {(state: State, version: string) => State} */
-export function restart(state, version) {
-	const next = { ...start(version), notes: state.notes };
-	return { ...next, terminal: `$ rel\n${status(next)}` };
 }

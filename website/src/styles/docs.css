@@ -1,51 +1,32 @@
 :root {
 	--sl-font: 'Libre Franklin Variable';
 	--sl-font-mono: 'Commit Mono';
-	--sl-color-white: #f2f8f0;
-	--sl-color-gray-1: #ddebdd;
-	--sl-color-gray-2: #c0d5c3;
-	--sl-color-gray-3: #92b09a;
-	--sl-color-gray-4: #4f7361;
-	--sl-color-gray-5: #24493c;
-	--sl-color-gray-6: #12352b;
-	--sl-color-black: #0b261e;
-	--sl-color-accent-low: #4d1f2c;
-	--sl-color-accent: #e2323f;
-	--sl-color-accent-high: #ffb0c4;
+	--sl-color-white: #f4f7f5;
+	--sl-color-gray-1: #e4eae7;
+	--sl-color-gray-2: #c3cec8;
+	--sl-color-gray-3: #9dada5;
+	--sl-color-gray-4: #596860;
+	--sl-color-gray-5: #2c3632;
+	--sl-color-gray-6: #181f1c;
+	--sl-color-black: #101513;
+	--sl-color-accent-low: #133b2c;
+	--sl-color-accent: #1f8a63;
+	--sl-color-accent-high: #7fd0ae;
 }
 
 :root[data-theme='light'] {
-	--sl-color-white: #10342a;
-	--sl-color-gray-1: #17402f;
-	--sl-color-gray-2: #23493a;
-	--sl-color-gray-3: #3f6352;
-	--sl-color-gray-4: #64877a;
-	--sl-color-gray-5: #a9c7ae;
-	--sl-color-gray-6: #ddebdd;
-	--sl-color-gray-7: #ebf4ea;
-	--sl-color-black: #fbfdfa;
-	--sl-color-accent-low: #ffdbe4;
-	--sl-color-accent: #c31f35;
-	--sl-color-accent-high: #8f1226;
-}
-
-.site-title,
-h1,
-.sl-markdown-content :is(h2, h3, h4) {
-	font-family: 'Besley Variable', serif;
-	font-weight: 700;
-	letter-spacing: -0.015em;
-}
-
-.site-title,
-.site-title:hover {
-	color: var(--sl-color-white);
-	font-size: 1.5rem;
-	font-weight: 800;
-}
-
-.site-title img {
-	height: 1.5rem;
+	--sl-color-white: #17211d;
+	--sl-color-gray-1: #202c27;
+	--sl-color-gray-2: #2f3c36;
+	--sl-color-gray-3: #54635c;
+	--sl-color-gray-4: #7f8d86;
+	--sl-color-gray-5: #c5cfca;
+	--sl-color-gray-6: #e9eeeb;
+	--sl-color-gray-7: #f5f7f6;
+	--sl-color-black: #fff;
+	--sl-color-accent-low: #d3eadf;
+	--sl-color-accent: #176b4d;
+	--sl-color-accent-high: #0f4f38;
 }
 
 .sl-markdown-content table {

@@ -1,87 +1,62 @@
 ---
-import { add, start } from '../lib/demo.mjs';
-import { view } from '../lib/view.mjs';
+import { add, nextChangelog, nextVersion, start } from '../lib/demo.mjs';
 
 const first = add(add(start('1.4.2'), 'fix', 'Fix a crash when you sign in with an expired session'), 'feature', 'Export a report as CSV');
-const shown = view(first);
 ---
 
-<section class="demo" aria-label="Try rel" data-state={JSON.stringify(first)}>
-	<div class="sheet">
-		<div class="columns" data-part="columns" set:html={shown.columns} />
-		<ul class="notes" data-part="notes" aria-label="Pending notes" set:html={shown.notes} />
-		<div class="foot">
-			<p data-part="explain" role="status">{shown.explain}</p>
-			<fieldset>
-				<legend>Start from</legend>
-				<label><input type="radio" name="start" value="1.4.2" checked /> 1.4.2</label>
-				<label><input type="radio" name="start" value="0.4.2" /> 0.4.2</label>
-			</fieldset>
-		</div>
-	</div>
-
-	<form class="controls">
-		<div class="field">
-			<label for="text">What changed?</label>
-			<input id="text" name="text" autocomplete="off" maxlength="120" value="Remove the old export format" />
-		</div>
-		<fieldset>
-			<legend>Kind of change</legend>
-			<label><input type="radio" name="kind" value="fix" /> Fix</label>
-			<label><input type="radio" name="kind" value="feature" /> Feature</label>
-			<label><input type="radio" name="kind" value="breaking" checked /> Breaking</label>
-		</fieldset>
+<div class="demo" data-state={JSON.stringify(first)}>
+	<form>
+		<label class="text">Change <input name="text" autocomplete="off" maxlength="120" value="Remove the old export format" /></label>
+		<label>
+			Kind
+			<select name="kind">
+				<option value="fix">Fix</option>
+				<option value="feature">Feature</option>
+				<option value="breaking" selected>Breaking</option>
+			</select>
+		</label>
 		<button type="submit">Add note</button>
-		<button type="button" class="release" data-part="release">{shown.release}</button>
+		<button type="button" name="release">Release {nextVersion(first)}</button>
+		<button type="reset">Reset</button>
 	</form>
-
-	<div class="output">
-		<h2 id="terminal">Terminal</h2>
-		<pre data-part="terminal" tabindex="0" aria-labelledby="terminal" set:html={shown.terminal} />
-		<h2 id="changelog" data-part="file">{shown.file}</h2>
-		<pre data-part="changelog" tabindex="0" aria-labelledby="changelog" set:html={shown.changelog} />
+	<div class="panes">
+		<section>
+			<h3 id="terminal">Terminal</h3>
+			<pre data-part="terminal" tabindex="0" role="log" aria-labelledby="terminal">{first.terminal}</pre>
+		</section>
+		<section>
+			<h3 id="changelog">Next CHANGELOG.md</h3>
+			<pre data-part="changelog" tabindex="0" aria-labelledby="changelog">{nextChangelog(first)}</pre>
+		</section>
 	</div>
-</section>
+</div>
 
 <script>
-	import { add, release, remove, restart, type State } from '../lib/demo.mjs';
-	import { view } from '../lib/view.mjs';
+	import { add, nextChangelog, nextVersion, release, type Kind, type State } from '../lib/demo.mjs';
 
 	const demo = document.querySelector<HTMLElement>('.demo')!;
 	const form = demo.querySelector('form')!;
-	const text = form.querySelector<HTMLInputElement>('#text')!;
-	const parts = [...demo.querySelectorAll<HTMLElement>('[data-part]')];
-	let state: State = JSON.parse(demo.dataset.state!);
+	const text = form.querySelector<HTMLInputElement>('[name=text]')!;
+	const kind = form.querySelector<HTMLSelectElement>('[name=kind]')!;
+	const releaseButton = form.querySelector<HTMLButtonElement>('[name=release]')!;
+	const [terminal, changelog] = demo.querySelectorAll('pre');
+	const first: State = JSON.parse(demo.dataset.state!);
+	let state = first;
 
 	function show(next: State) {
 		state = next;
-		const shown = view(state);
-		for (const part of parts) {
-			const html = shown[part.dataset.part as keyof typeof shown];
-			if (part.innerHTML !== html) part.innerHTML = html;
-			if (part.dataset.part === 'terminal') part.scrollTop = part.scrollHeight;
-		}
+		const version = nextVersion(state);
+		terminal.textContent = state.terminal;
+		changelog.textContent = nextChangelog(state);
+		demo.querySelector('#changelog')!.textContent = version ? 'Next CHANGELOG.md' : 'CHANGELOG.md';
+		releaseButton.textContent = version ? `Release ${version}` : 'Release';
 	}
 
 	form.addEventListener('submit', (event) => {
 		event.preventDefault();
-		const kind = form.querySelector<HTMLInputElement>('[name=kind]:checked')!.value as 'fix' | 'feature' | 'breaking';
-		show(add(state, kind, text.value));
+		show(add(state, kind.value as Kind, text.value));
 		text.value = '';
 	});
-
-	form.querySelector('.release')!.addEventListener('click', () => show(release(state)));
-
-	for (const choice of demo.querySelectorAll<HTMLInputElement>('[name=start]')) {
-		choice.addEventListener('click', () => show(restart(state, choice.value)));
-	}
-
-	demo.addEventListener('click', (event) => {
-		const button = (event.target as Element).closest<HTMLElement>('[data-file]');
-		if (!button) return;
-		const index = state.notes.findIndex((note) => note.file === button.dataset.file);
-		show(remove(state, button.dataset.file!));
-		const left = demo.querySelectorAll<HTMLElement>('[data-file]');
-		(left[Math.min(index, left.length - 1)] ?? text).focus();
-	});
+	releaseButton.addEventListener('click', () => show(release(state)));
+	form.addEventListener('reset', () => show(first));
 </script>
