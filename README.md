@@ -17,7 +17,7 @@ Docs: [t128n.github.io/rel](https://t128n.github.io/rel/docs/)
 
 ## Install
 
-`rel` runs on Linux x86-64 and on macOS with Apple silicon. On macOS, replace `rel-linux-x86_64` with `rel-macos-arm64`:
+`rel` runs on Linux, macOS with Apple silicon, and Windows. On macOS, replace `rel-linux-x86_64` with `rel-macos-arm64`:
 
 ```sh
 mkdir -p ~/.local/bin
@@ -25,7 +25,7 @@ gh release download --repo t128n/rel --pattern rel-linux-x86_64 --output ~/.loca
 chmod +x ~/.local/bin/rel
 ```
 
-[Install rel](https://t128n.github.io/rel/docs/install/) lists the requirements.
+[Install rel](https://t128n.github.io/rel/docs/install/) has the command for Windows and lists the requirements.
 
 ## Use it
 

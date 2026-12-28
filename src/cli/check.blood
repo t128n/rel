@@ -2,7 +2,7 @@ namespace rel
 
 priv fn count(n: u64, what: str) -> str { if n == 1 { "1 $what" } else { "$n ${what}s" } }
 
-pub fn check() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+pub fn check() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let found = find_problems(open_repo(".")?.root)?
     for p in found.problems { say(p) }
     if !found.problems.is_empty() { fail Fail { msg: "found ${count(found.problems.len(), "problem")}" } }

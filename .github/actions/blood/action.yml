@@ -17,20 +17,32 @@ runs:
           echo "~/.cache/blood/v1/pkgs"
           echo "END"
         } >> "$GITHUB_OUTPUT"
-    # Only main saves. Other branches read what main saved.
-    - if: github.ref == 'refs/heads/main'
+    # Only main saves. Other branches read what main saved. Windows installs Blood every time.
+    - if: runner.os != 'Windows' && github.ref == 'refs/heads/main'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.blood.outputs.paths }}
         key: ${{ steps.blood.outputs.cache }}${{ hashFiles('package.blood', 'package.lock', 'src/**') }}
         restore-keys: ${{ steps.blood.outputs.cache }}
-    - if: github.ref != 'refs/heads/main'
+    - if: runner.os != 'Windows' && github.ref != 'refs/heads/main'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.blood.outputs.paths }}
         key: ${{ steps.blood.outputs.cache }}${{ hashFiles('package.blood', 'package.lock', 'src/**') }}
         restore-keys: ${{ steps.blood.outputs.cache }}
-    - shell: bash
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        VERSION: ${{ steps.blood.outputs.version }}
+      run: |
+        curl.exe -fsSLO --retry 3 "https://github.com/anomalyco/blood/raw/v$env:VERSION/tools/install/install.ps1"
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        pwsh -File install.ps1 -Version $env:VERSION
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        Remove-Item install.ps1
+        "$env:LOCALAPPDATA\Programs\Blood\bin" >> $env:GITHUB_PATH
+    - if: runner.os != 'Windows'
+      shell: bash
       env:
         VERSION: ${{ steps.blood.outputs.version }}
       run: |

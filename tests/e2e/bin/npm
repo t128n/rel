@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json, os, sys
+sys.stdout.reconfigure(newline="\n")
 db = os.environ["FAKE_DB"]; state = json.load(open(db)) if os.path.exists(db) else {"releases": [], "pulls": [], "npm": []}
 if sys.argv[1] == "view":
     if sys.argv[2] in state["npm"]: print(sys.argv[2].rsplit("@", 1)[1])

@@ -12,24 +12,24 @@ priv fn basics(r: Release) -> Vec<str> {
 pub fn variables(r: Release, own: str) -> Vec<str> {
     let out = basics(r)
     out.push("REL_LATEST=${if r.latest { "true" } else { "false" }}")
-    out.push("REL_NOTES=${std.path.join(own, "notes.md")}")
-    out.push("REL_ARTIFACTS=${std.path.join(own, "artifacts")}")
+    out.push("REL_NOTES=${join(own, "notes.md")}")
+    out.push("REL_ARTIFACTS=${join(own, "artifacts")}")
     out
 }
 
 /// Runs the `prepare` commands, for example to update a lockfile after the version.
-pub fn run_prepare(src: str, releases: [Release]) needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
+pub fn run_prepare(src: str, releases: [Release]) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     for r in releases {
         for command in r.package.prepare {
             say("[${r.package.name}] $command")
-            if !run_shown(std.path.join(src, r.package.dir), basics(r), ["sh", "-c", command.clone()])? { fail Fail { msg: "preparing ${r.package.name} failed at `$command`" } }
+            if !run_sh(join(src, r.package.dir), basics(r), ["-c", command.clone()])? { fail Fail { msg: "preparing ${r.package.name} failed at `$command`" } }
         }
     }
 }
 
 /// Updates the checkout `src` and names the files to commit. With `prepare` commands, it stages everything
 /// itself, before a build can change more, and names none.
-pub fn prepare_checkout(src: str, releases: [Release], notes: [Note], repository: Option<str>) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+pub fn prepare_checkout(src: str, releases: [Release], notes: [Note], repository: Option<str>) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let changed = prepare(src, releases, notes, repository)?
     let commands = false
     for r in releases { if !r.package.prepare.is_empty() { commands = true } }
@@ -48,22 +48,23 @@ priv fn collect_artifacts(cwd: str, patterns: Vec<str>, into: str) needs { std.s
   if [ -e \"$$1/$$(basename \"$$f\")\" ]; then echo \"two artifacts are named $$(basename \"$$f\")\" >&2; exit 1; fi
   cp \"$$f\" \"$$1/\" || exit 1
 done"
-    let _ = try { run(cwd, ["sh", "-c", script, "sh", into.clone()])? } catch {
-        Fail { msg } => fail Fail { msg: "collecting artifacts: ${msg.replace("`sh -c` failed: ", "")}" },
+    let sh = shell()
+    let _ = try { run(cwd, [sh.clone(), "-c", script, "sh", into.clone()])? } catch {
+        Fail { msg } => fail Fail { msg: "collecting artifacts: ${msg.replace("`$sh -c` failed: ", "")}" },
     }
 }
 
-pub fn build(src: str, own: str, r: Release) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+pub fn build(src: str, own: str, r: Release) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let p = r.package.clone()
-    let cwd = std.path.join(src, p.dir)
+    let cwd = join(src, p.dir)
     let .Some(text) = changelog_entry(read_changelog(src, p.dir)?, r.version) else {
         fail Fail { msg: "the changelog of ${p.name} has no entry for ${r.version}" }
     }
     make_dir(own)?
-    write(std.path.join(own, "notes.md"), "$text\n")?
+    write(join(own, "notes.md"), "$text\n")?
     for command in p.build {
         say("[${p.name}] $command")
-        if !run_shown(cwd, variables(r, own), ["sh", "-c", command.clone()])? { fail Fail { msg: "the build of ${p.name} failed at `$command`" } }
+        if !run_sh(cwd, variables(r, own), ["-c", command.clone()])? { fail Fail { msg: "the build of ${p.name} failed at `$command`" } }
     }
-    collect_artifacts(cwd, p.artifacts, std.path.join(own, "artifacts"))?
+    collect_artifacts(cwd, p.artifacts, join(own, "artifacts"))?
 }

@@ -1,6 +1,6 @@
 namespace rel
 
-pub fn show_changelog(word: Option<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+pub fn show_changelog(word: Option<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let repo = open_repo(".")?
     let w = load_workspace(repo.root)?
     let name = ""

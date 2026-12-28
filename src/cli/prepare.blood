@@ -1,7 +1,7 @@
 namespace rel
 
 /// The first half of a release, in the working folder: for people who commit or open pull requests themselves.
-pub fn prepare_here(words: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+pub fn prepare_here(words: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let w = load_workspace(open_repo(".")?.root)?
     for word in words { if !w.packages.any(|p| p.name == word) { fail Fail { msg: "there's no package called $word" } } }
     let refs = remote_refs(w.base)?

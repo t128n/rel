@@ -5,19 +5,19 @@ pub struct Workspace { base: str, config: Config, packages: Vec<Package>, notes:
 pub fn package_dirs(root: str) -> Vec<str> needs { std.sys.Process } fails { Fail } {
     let dirs: Vec<str> = []
     for p in std.text.split(run(root, ["git", "ls-files", "-z", "--", ".rel.yml", "**/.rel.yml"])?, "\0") {
-        let dir = std.path.parent(p) ?? ""
+        let dir = parent(p) ?? ""
         if p != "" && !dirs.contains(dir) { dirs.push(dir.clone()) }
     }
     dirs
 }
 
 pub fn load_config(base: str) -> Config needs { std.sys.Fs } fails { Fail } {
-    let path = std.path.join(base, ".rel/config.yml")
+    let path = join(base, ".rel/config.yml")
     if exists(path) { parse_config(read(path)?)? } else { Config {} }
 }
 
 priv fn note_files(base: str) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
-    let folder = std.path.join(base, ".rel")
+    let folder = join(base, ".rel")
     if !exists(folder) { return [] }
     let files = try { std.sys.Fs.list(folder)? } catch { e => fail io_fail(e) }
     let names: Vec<str> = []
@@ -53,7 +53,7 @@ pub fn scan(base: str) -> Scan needs { std.sys.Fs, std.sys.Process } fails { Fai
     if usable {
         for file in note_files(base)? {
             try {
-                let n = parse_note(file, read(std.path.join(base, file))?, config.types)?
+                let n = parse_note(file, read(join(base, file))?, config.types)?
                 for e in n.entries { if known && !names.contains(e.package) { fail Fail { msg: "${n.file} is about `${e.package}`, but there's no package with that name" } } }
                 notes.push(n)
             } catch { Fail { msg } => problems.push(msg) }

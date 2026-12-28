@@ -17,7 +17,7 @@ pub fn title(releases: [Release]) -> str {
 
 pub fn tags(releases: [Release]) -> Vec<str> { releases.to_vec().map(|r| r.tag.clone()) }
 
-priv fn room(c: Checkout, i: u64) -> str { std.path.join(c.temp, "$i") }
+priv fn room(c: Checkout, i: u64) -> str { join(c.temp, "$i") }
 
 priv fn unfinished(releases: [Release]) -> str { "tagged but not fully published. Fix the problem, then run `rel release ${std.text.join(tags(releases), " ")}`" }
 
@@ -51,7 +51,7 @@ priv fn land(c: Checkout, releases: [Release], changed: Vec<str>, start: Shipmen
     commit
 }
 
-priv fn publish(c: Checkout, interrupts: std.sys.SignalWatcher, releases: [Release], recipes: str) needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
+priv fn publish(c: Checkout, interrupts: std.sys.SignalWatcher, releases: [Release], recipes: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     for i in 0..releases.len() {
         let r = releases[i].clone()
         for name in r.package.publish {
@@ -59,7 +59,7 @@ priv fn publish(c: Checkout, interrupts: std.sys.SignalWatcher, releases: [Relea
             let done = try {
                 let path = recipe_path(recipes, c.temp, name)?
                 stop_if_interrupted(interrupts)?
-                let ok = run_shown(std.path.join(c.src, r.package.dir), variables(r, room(c, i)), ["sh", path])?
+                let ok = run_sh(join(c.src, r.package.dir), variables(r, room(c, i)), [path])?
                 stop_if_interrupted(interrupts)?
                 ok
             } catch { Fail { msg } => fail Fail { msg: "$msg. ${r.package.name} ${r.version} is ${unfinished(releases[i..])}" } }
@@ -69,7 +69,7 @@ priv fn publish(c: Checkout, interrupts: std.sys.SignalWatcher, releases: [Relea
     }
 }
 
-priv fn drive(c: Checkout, interrupts: std.sys.SignalWatcher, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
+priv fn drive(c: Checkout, interrupts: std.sys.SignalWatcher, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     let recipes = if start is .Tagged { c.root } else { c.src }
     for r in planned { for name in r.package.publish { let _ = recipe_path(recipes, c.temp, name)? } }
     let releases = planned.clone()

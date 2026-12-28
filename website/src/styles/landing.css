@@ -238,7 +238,8 @@ label:has([type='radio']:focus-visible) {
 }
 
 .install:has([value='linux']:checked) #linux,
-.install:has([value='macos']:checked) #macos {
+.install:has([value='macos']:checked) #macos,
+.install:has([value='windows']:checked) #windows {
 	display: block;
 }
 
