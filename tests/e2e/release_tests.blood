@@ -1,0 +1,353 @@
+namespace e2e
+
+test "everything pending is released in one step" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -f 'Add retries'", cwd: "api")?
+        r.rel("add -p api -p web 'Fix login'")?
+        let shown = r.rel("")?
+        has(shown, "api  1.0.0 -> 1.1.0")
+        has(shown, "web  1.0.0 -> 1.0.1")
+        has(shown, "\n  feature   Add retries\n")
+        has(shown, "release with `rel release`")
+        r.push()?
+        r.rel("release --yes")?
+        let head = r.git("rev-parse HEAD")?
+        assert r.commit_of("main")? == head
+        assert r.commit_of("api@1.1.0")? == head
+        assert r.commit_of("web@1.0.1")? == head
+        assert r.releases()? == ["api@1.1.0", "web@1.0.1"]
+        assert r.published()? == ["@me/api@1.1.0", "@me/web@1.0.1"]
+        let api = r.release("api@1.1.0")?
+        assert api.name == "api 1.1.0"
+        assert api.assets == [Asset { name: "api.txt", text: "1.1.0\n" }]
+        has(api.body, "- Add retries")
+        has(api.body, "- Fix login")
+        has(r.read("api/CHANGELOG.md")?, "- Add retries")
+        has(r.read("api/package.json")?, "\"version\": \"1.1.0\"")
+        assert names_in("${r.work}/.rel")? == ["config.yml"]
+        assert r.git("status --porcelain")? == ""
+        has(r.refused("release --yes")?, "nothing to release")
+    }
+}
+
+test "one package goes through beta and rc while the other stays stable" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official(), version: "0.0.3")?
+        r.git("tag api@0.0.3")?
+        r.git("push -q origin api@0.0.3")?
+        has(r.rel("pre beta -p api")?, "api makes beta releases now")
+        assert r.read("api/.rel.yml")?.starts_with("version: 0.0.3\nprerelease: beta\n")
+        has(r.rel("")?, "api  0.0.3 (beta)\n")
+
+        r.rel("add -p web 'Fix menu'")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.release("api@0.0.4-beta.0")?.prerelease
+        assert !r.release("web@0.0.4")?.prerelease
+
+        r.rel("add -p api 'Fix logout'")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.has_ref("api@0.0.4-beta.1")?
+
+        r.rel("pre rc -p api")?
+        r.push()?
+        r.rel("release --yes")?
+        has(r.release("api@0.0.4-rc.0")?.body, "No changes since 0.0.4-beta.1.")
+
+        r.rel("pre exit", cwd: "api")?
+        assert !r.read("api/.rel.yml")?.contains("prerelease")
+        r.push()?
+        r.rel("release --yes")?
+        let last = r.release("api@0.0.4")?
+        assert !last.prerelease
+        assert last.body == "### Fixes\n\n- Fix logout\n- Fix login\n"
+        assert ["${p.version} ${p.tag}" for p in r.host()?.npm] == [
+            "@me/api@0.0.4-beta.0 beta", "@me/web@0.0.4 latest", "@me/api@0.0.4-beta.1 beta", "@me/api@0.0.4-rc.0 rc", "@me/api@0.0.4 latest",
+        ]
+        has(r.refused("release --yes")?, "nothing to release")
+    }
+}
+
+test "a release with an old v tag is not released again" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "")?
+        r.git("rm -rq api web")?
+        r.write(".rel.yml", "name: test\nversion: 0.1.0\n")?
+        r.write("CHANGELOG.md", "# test\n\n<!-- rel 0.1.0 -->\n## 0.1.0\n\n- x\n")?
+        r.push()?
+        r.git("tag v0.1.0")?
+        r.git("push -q --tags")?
+        let before = r.state()?
+        r.rel("ci")?
+        assert r.state()? == before
+        r.write("later", "x")?
+        r.push()?
+        r.rel("ci")?
+        assert !r.has_ref("test@0.1.0")?
+        has(r.refused("release --yes")?, "nothing to release")
+        r.rel("release v0.1.0 --yes")?
+        r.rel("add 'Fix login'")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.has_ref("v0.1.0")? && r.has_ref("test@0.1.1")? && !r.has_ref("test@0.1.0")?
+    }
+}
+
+test "one package can go alone and a shared note waits for the other" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api -p web 'Fix login'")?
+        r.push()?
+        r.rel("release api --yes")?
+        assert r.releases()? == ["api@1.0.1"]
+        has(r.rel("")?, "web  1.0.0 -> 1.0.1")
+        r.rel("release --yes")?
+        assert r.releases()? == ["api@1.0.1", "web@1.0.1"]
+    }
+}
+
+priv fn failed_build(package: str, why: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.test.Asserts } fails { Fail } {
+    let r = Repo.new(config: official(), package: package.clone())?
+    r.rel("add -p api 'Fix login'")?
+    r.push()?
+    let before = r.state()?
+    let said = r.refused("release --yes")?
+    has(said, why)
+    has(said, "nothing was tagged or published")
+    if r.state()? != before { std.test.fail_msg("the failed build changed something: $package") }
+}
+
+test "a failed build changes nothing" {
+    provide { std.sys.Host } {
+        failed_build(BUILD.replace("mkdir", "false && mkdir"), "the build of api failed")?
+        failed_build("artifacts: dist/none.zip\n", "no file, or an empty one")?
+        failed_build("build: mkdir -p dist && touch dist/a.txt\nartifacts: dist/a.txt\n", "no file, or an empty one")?
+        failed_build("build: mkdir -p dist x && echo a | tee dist/a > x/a\nartifacts: [dist/a, x/a]\n", "two artifacts are named a")?
+    }
+}
+
+test "someone else pushing during the build stops the release" {
+    provide { std.sys.Host } {
+        let r = Repo.new(
+            config: official(),
+            package: "build: 't=$$(git --git-dir=$$REMOTE commit-tree main^{tree} -p main -m other) && git --git-dir=$$REMOTE update-ref refs/heads/main $$t'\n",
+        )?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        has(r.refused("release --yes", env: ["REMOTE=${r.remote}"])?, "nothing was tagged")
+        assert !r.has_ref("api@1.0.1")?
+        assert r.releases()?.len() == 0
+    }
+}
+
+test "a failed recipe is finished by naming the release" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api -p web 'Fix login'")?
+        r.push()?
+        has(r.refused("release --yes", fail_in: "npm")?, "rel release api@1.0.1 web@1.0.1")
+        let tagged = r.commit_of("api@1.0.1")?
+        r.git("pull -q")?
+        r.write("later", "x")?
+        r.push()?
+        has(r.refused("release api@1.0.1 web@1.0.1 --yes", fail_in: "npm")?, "`rel release web@1.0.1`")
+        r.rel("release api@1.0.1 web@1.0.1 --yes")?
+        assert r.commit_of("api@1.0.1")? == tagged
+        assert r.published()? == ["@me/api@1.0.1", "@me/web@1.0.1"]
+        assert r.releases()?.len() == 2
+    }
+}
+
+test "unfinished work is neither released nor touched" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.write("web/package.json", "half done")?
+        r.write("api/new.txt", "x")?
+        r.rel("release --yes")?
+        assert r.read("web/package.json")? == "half done"
+        assert r.read("api/new.txt")? == "x"
+        assert !r.git("ls-tree -r --name-only main")?.contains("api/new.txt")
+    }
+}
+
+test "a branch that cannot be updated is explained" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.write("api/CHANGELOG.md", "mine")?
+        let said = r.rel("release --yes")?
+        has(said, "run `git pull`")
+        has(said, "api/CHANGELOG.md")
+        assert r.read("api/CHANGELOG.md")? == "mine"
+        assert r.has_ref("api@1.0.1")?
+    }
+}
+
+test "a retry builds the tagged commit wherever the package was" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official(), package: "build: mkdir -p dist && cp src.txt dist/\nartifacts: dist/*\n")?
+        r.write("api/src.txt", "tagged")?
+        r.git("rm -qr web")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.refused("release --yes", fail_in: "npm")?
+        r.git("pull -q")?
+        let host = r.host()?
+        host.releases = []
+        r.set_host(host)?
+        r.write("api/.rel.yml", "name: api\n${r.read("api/.rel.yml")?}")?
+        r.write("api/src.txt", "later")?
+        r.git("mv api service")?
+        r.push()?
+        r.rel("release api@1.0.1 --yes")?
+        assert r.release("api@1.0.1")?.assets == [Asset { name: "src.txt", text: "tagged" }]
+    }
+}
+
+test "a failed build on a retry says that the tag exists" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official(), package: "build: test -z \"$$BROKEN\"\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.refused("release --yes", fail_in: "npm")?
+        r.git("pull -q")?
+        let said = r.refused("release api@1.0.1 --yes", env: ["BROKEN=1"])?
+        has(said, "api@1.0.1 is tagged but not fully published")
+        assert !said.contains("nothing was tagged")
+    }
+}
+
+/// A release of `api` that failed on npm, whose tag was moved to a commit with broken settings in the file `broken`.
+priv fn tagged_with(broken: str) -> Repo needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.test.Asserts } fails { Fail } {
+    let r = Repo.new(config: official())?
+    r.rel("add -p api 'Fix login'")?
+    r.push()?
+    r.refused("release --yes", fail_in: "npm")?
+    r.git("pull -q")?
+    let good = r.read(broken)?
+    r.write(broken, good.replace("build: ", "build:\n  - echo a: b\n  - "))?
+    r.push()?
+    r.git("tag -f api@1.0.1")?
+    r.git("push -qf origin api@1.0.1")?
+    r.write(broken, good)?
+    r.push()?
+    r
+}
+
+test "a retry ignores other packages and explains a commit it cannot use" {
+    provide { std.sys.Host } {
+        has(tagged_with("web/.rel.yml")?.rel("release api@1.0.1 --yes")?, "released api@1.0.1")
+        let said = tagged_with("api/.rel.yml")?.refused("release api@1.0.1 --yes")?
+        has(said, "the commit of api@1.0.1 can't be released again")
+        has(said, "put quotes")
+    }
+}
+
+test "a release commit holds only what rel wrote" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "", package: "build: echo built >> tracked.txt\n")?
+        r.write("api/tracked.txt", "x\n")?
+        r.rel("add -p api -p web 'Fix login'")?
+        r.rel("add -p api 'Fix logout'")?
+        r.push()?
+        r.rel("release api --yes")?
+        assert r.git("show --format= --name-only origin/main")?.lines()
+            == [".rel/api-fix-login.md", ".rel/api-fix-logout.md", "api/.rel.yml", "api/CHANGELOG.md", "api/package.json"]
+    }
+}
+
+test "a moved tag does not stop the branch update" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.git("tag v1")?
+        r.git("push -q origin v1")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.git("push -qf origin main:refs/tags/v1")?
+        assert !r.rel("release --yes")?.contains("couldn't update")
+        assert r.git("rev-parse HEAD")? == r.commit_of("main")?
+        has(r.git("tag")?, "api@1.0.1")
+    }
+}
+
+test "only the committed changelog ends a prerelease" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("pre beta -p api")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("release --yes")?
+        r.rel("pre exit -p api")?
+        r.push()?
+        r.write("api/CHANGELOG.md", r.read("api/CHANGELOG.md")?.replace("- Fix login", "- Fix login\n- Draft"))?
+        r.rel("release --yes")?
+        let body = r.release("api@1.0.1")?.body.clone()
+        has(body, "Fix login")
+        assert !body.contains("Draft")
+    }
+}
+
+test "a prepare command joins the release commit" {
+    provide { std.sys.Host } {
+        let r = Repo.new(
+            config: official(),
+            package: "prepare: 'cp package.json lock.json && echo $$REL_VERSION > made.txt'\nbuild: echo built >> made.txt\n",
+        )?
+        r.write("api/lock.json", "old\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        has(r.rel("release --dry-run")?, "prepare   cp package.json")
+        r.rel("ci")?
+        r.merge_pr()?
+        r.rel("ci")?
+        has(r.read("api/lock.json")?, "\"version\": \"1.0.1\"")
+        assert r.read("api/made.txt")? == "1.0.1\n"
+        assert !r.exists("web/made.txt")
+        r.rel("add -p api 'Fix logout'")?
+        r.push()?
+        r.rel("release --yes")?
+        has(r.read("api/lock.json")?, "\"version\": \"1.0.2\"")
+        assert r.read("api/made.txt")? == "1.0.2\n"
+        assert r.has_ref("api@1.0.2")?
+    }
+}
+
+test "a failed prepare command changes nothing" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official(), package: "prepare: exit 3\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        let before = r.state()?
+        let said = r.refused("release --yes")?
+        has(said, "preparing api failed")
+        has(said, "nothing was tagged")
+        assert r.state()? == before
+    }
+}
+
+test "a release can be prepared here and finished later" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api -p web 'Fix login'")?
+        r.push()?
+        let main = r.commit_of("main")?
+        r.rel("prepare api")?
+        assert r.commit_of("main")? == main && !r.has_ref("api@1.0.1")?
+        has(r.read("api/package.json")?, "\"version\": \"1.0.1\"")
+        has(r.read("api/CHANGELOG.md")?, "- Fix login")
+        has(r.read(".rel/api-fix-login.md")?, "web: fix")
+        has(r.refused("release --yes")?, "commit and push")
+        r.push()?
+        r.rel("release api --yes")?
+        assert r.releases()? == ["api@1.0.1"]
+        assert r.commit_of("api@1.0.1")? == r.commit_of("main")?
+        has(r.refused("prepare nope")?, "no package called nope")
+        has(r.refused("prepare api")?, "nothing to release")
+    }
+}

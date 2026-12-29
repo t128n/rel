@@ -1,0 +1,236 @@
+namespace e2e
+
+test "the first note makes the package" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "")?
+        r.git("rm -rq api web")?
+        r.push()?
+        r.git("tag v0.4.1")?
+        r.rel("add -f Start")?
+        assert r.read(".rel.yml")? == "name: work\nversion: 0.4.1\n"
+        has(r.rel("")?, "0.4.1 -> 0.5.0")
+        r.push()?
+        has(r.rel("release --dry-run")?, "only makes the tag")
+        r.rel("release --yes")?
+        assert r.has_ref("work@0.5.0")?
+    }
+}
+
+test "unclear input is refused and changes nothing" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        let before = r.state()?
+        for (line, why) in [
+            ("add Fix login", "quotes"), ("add", "say what changed"), ("add x", "-p"), ("add -p nope x", "nope"), ("-f", "rel add"),
+            ("release nope", "nope"), ("release api@9.9.9", "no tag"), ("release api api@1.0.0", "not both"), ("what", "unknown command"), ("ci x", "no arguments"),
+            ("pre", "rel pre beta"), ("pre v1 -p api", "lowercase"), ("pre beta -p nope", "nope"), ("pre beta", "-p"),
+        ] { has(r.refused(line)?, why) }
+        assert r.state()? == before
+    }
+}
+
+test "a release needs a pushed commit and consent" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        has(r.refused("release --yes")?, "commit and push")
+        r.git("commit -qm x")?
+        has(r.refused("release --yes")?, "push or pull")
+        r.git("push -q")?
+        let before = r.state()?
+        has(r.refused("release")?, "--yes")
+        r.rel("release --dry-run --yes")?
+        has(r.rel("release --dry-run")?, "publish   ${recipe("npm")}")
+        assert r.state()? == before
+        r.write(".rel/config.yml", "publish: nope\n")?
+        r.push()?
+        let after = r.state()?
+        has(r.refused("release --yes")?, "no recipe called `nope`")
+        assert r.state()? == after
+    }
+}
+
+test "a note never replaces another or lands on the wrong package" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.rel("add 'Fix login'", cwd: "api")?
+        assert r.exists(".rel/api-fix-login.md") && r.exists(".rel/api-fix-login-2.md")
+        make_dir("${r.work}/libs/api")?
+        let before = r.state()?
+        has(r.refused("add -p libs/api x")?, "another package called `api`")
+        assert r.state()? == before
+        make_dir("${r.work}/a/new")?
+        make_dir("${r.work}/b/new")?
+        has(r.refused("add -p a/new -p b/new x")?, "another package called `new`")
+        assert !r.exists("a/new/.rel.yml")
+    }
+}
+
+test "a new package starts at its newest tag" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        for tag in ["deep@0.9.0", "deep@0.10.0", "deep@1.0.0-rc.0"] { r.git("tag $tag")? }
+        make_dir("${r.work}/libs/deep/src")?
+        r.rel("add -p libs/deep x")?
+        assert r.read("libs/deep/.rel.yml")? == "version: 0.10.0\n"
+        r.rel("add y", cwd: "libs/deep/src")?
+        assert r.exists(".rel/deep-y.md")
+    }
+}
+
+test "a repository can have an odd name" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "")?
+        r.git("rm -qr api web")?
+        r.push()?
+        has(r.refused("")?, "no packages yet")
+        let odd = "${r.dir}/@me #1"
+        rename(r.work, odd)?
+        r.work = odd
+        r.rel("add x")?
+        has(r.rel("")?, "@me #1  0.0.0 -> 0.0.1")
+    }
+}
+
+test "packages that contradict each other are refused" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        has(r.refused("add -p nope x")?, "nope")
+        r.write(".rel/n.md", "---\ngone: fix\n---\n\nx\n")?
+        has(r.refused("")?, "no package with that name")
+        r.remove(".rel/n.md")?
+        r.write("web/.rel.yml", "name: api\nversion: 1.0.0\n")?
+        has(r.refused("")?, "two packages are called")
+        r.write("web/.rel.yml", "tag: api@\nversion: 1.0.0\n")?
+        has(r.refused("")?, "two packages use the tag prefix")
+        r.remove("web/.rel.yml")?
+        assert r.rel("")? == "api  1.0.0\n"
+        r.write("zoë/.rel.yml", "version: 1.0.0\n")?
+        r.git("add -A")?
+        r.git("update-index --split-index")?
+        assert r.rel("")? == "api  1.0.0\nzoë  1.0.0\n"
+    }
+}
+
+test "two packages cannot share old v tags" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "publish: []\n")?
+        r.write(".rel.yml", "name: top\nversion: 1.0.0\n")?
+        r.write("api/.rel.yml", "version: 1.0.0\ntag: v\n")?
+        r.write("CHANGELOG.md", "<!-- rel 1.0.0 -->\n## 1.0.0\n\nx\n")?
+        r.push()?
+        r.git("tag v1.0.0")?
+        r.git("push -q --tags")?
+        has(r.refused("ci")?, "set `tag: top@`")
+    }
+}
+
+test "rel pre repairs a name and stages the file" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.write("api/.rel.yml", "version: 1.0.0\r\nprerelease: v1\r\n")?
+        r.push()?
+        r.rel("pre beta", cwd: "api")?
+        assert r.read("api/.rel.yml")? == "version: 1.0.0\r\nprerelease: beta\r\n"
+        assert r.git("diff --cached --name-only")? == "api/.rel.yml"
+        r.write("api/.rel.yml", "version : 1.0.0\n")?
+        has(r.refused("pre beta", cwd: "api")?, "by hand")
+        make_dir("${r.work}/new")?
+        has(r.refused("pre beta -p new")?, "no package here yet")
+    }
+}
+
+test "rel add works in a hook of another worktree" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        let tree = "${r.dir}/tree"
+        r.git("worktree add -q $tree -b topic")?
+        r.hook("${r.work}/.git/hooks/pre-commit", "cd api && ${setting("E2E_REL")?} add hooked")?
+        write("$tree/y", "y")?
+        run(["git", "add", "y"], tree, r.env)?
+        run(["git", "commit", "-qm", "y"], tree, r.env)?
+        assert run(["git", "show", "--format=", "--name-only"], tree, r.env)?.trim().lines() == [".rel/api-hooked.md", "y"]
+        assert run(["git", "status", "--porcelain"], tree, r.env)? == ""
+    }
+}
+
+// On Windows, a folder name can't end with a space.
+@target(os: "linux", os: "macos")
+test "rel add works in a folder whose name ends with a space" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        let odd = "${r.dir}/trail "
+        rename(r.work, odd)?
+        r.work = odd
+        r.rel("add -p api x")?
+        assert r.exists(".rel/api-x.md")
+    }
+}
+
+test "rel says when there is no repository" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "")?
+        let said = execute([setting("E2E_REL")?], r.tmp, overlay(r.env, ["GIT_CEILING_DIRECTORIES=${r.dir}"]))?
+        assert !said.ok
+        has(said.err, "isn't inside a git repository")
+    }
+}
+
+test "a team can add types of changes" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "${official()}types:\n  performance: {bump: fix, section: Performance}\n  chore: {bump: none}\n  docs:\n    section: Documentation\n")?
+        r.rel("add -p api -t chore 'Tidy up'")?
+        r.rel("add -p api -t docs 'Explain retries'")?
+        let shown = r.rel("")?
+        has(shown, "api  1.0.0\n  docs      Explain retries\n  chore     Tidy up\n")
+        assert !shown.contains("release with")
+        r.push()?
+        has(r.refused("release --yes")?, "nothing to release")
+        r.rel("add -p api -t performance 'Start faster'")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.release("api@1.0.1")?.body
+            == "### Fixes\n\n- Fix login\n\n### Documentation\n\n- Explain retries\n\n### Performance\n\n- Start faster\n"
+        assert names_in("${r.work}/.rel")? == ["config.yml"]
+        has(r.refused("add -p api -t nope x")?, "fix, feature, breaking, performance, chore, docs")
+        r.rel("pre beta -p api")?
+        r.rel("add -p api -t performance 'Stop faster'")?
+        r.push()?
+        r.rel("release --yes")?
+        r.rel("pre exit -p api")?
+        r.push()?
+        r.rel("release --yes")?
+        has(r.release("api@1.0.2")?.body, "### Performance\n\n- Stop faster")
+        for (bad, why) in [
+            ("fix: {bump: none}", "built in"), ("a: {bump: huge}", "should be breaking"), ("a: {bmp: fix}", "unknown setting"),
+            ("A: {bump: fix}", "lowercase"), ("a: fix", "needs a `bump`"),
+        ] {
+            r.write(".rel/config.yml", "types:\n  $bad\n")?
+            has(r.refused("")?, why)
+        }
+    }
+}
+
+test "a note can come from standard input" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api -b -", text: "Rename timeout\n\nUse `timeoutMs`.\n")?
+        assert r.read(".rel/api-rename-timeout-use-timeoutms.md")? == "---\napi: breaking\n---\n\nRename timeout\n\nUse `timeoutMs`.\n"
+        has(r.refused("add -p api -")?, "say what changed")
+    }
+}
+
+test "a note can come from questions" {
+    provide { std.sys.Host, pty.PtySys, std.os.Libc } {
+        let r = Repo.new(config: official())?
+        let t = Terminal.open(r, "add", [])?
+        t.answer("which packages", "api, web")
+        t.answer("what type", "feature")
+        t.answer("what changed", "Add search")
+        let (code, said) = Terminal.close(move t)
+        if code != 0 { std.test.fail_msg(said) }
+        assert r.read(".rel/api-add-search.md")? == "---\napi: feature\nweb: feature\n---\n\nAdd search\n"
+    }
+}

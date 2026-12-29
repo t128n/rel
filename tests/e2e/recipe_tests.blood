@@ -1,0 +1,173 @@
+namespace e2e
+
+test "a broken recipe can be fixed after the tag" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "publish: deploy\n")?
+        r.write(".rel/recipes/deploy.sh", "exit 1\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.refused("release --yes")?
+        r.git("pull -q")?
+        r.write(".rel/recipes/deploy.sh", "set -eu\necho \"$$REL_PACKAGE $$REL_VERSION $$REL_TAG $$(cat \"$$REL_ARTIFACTS/api.txt\") $$(basename \"$$PWD\")\" > \"$$OUT\"\ngrep -q login \"$$REL_NOTES\"\n")?
+        r.rel("release api@1.0.1 --yes", env: ["OUT=${r.dir}/out"])?
+        assert read("${r.dir}/out")? == "api 1.0.1 api@1.0.1 1.0.1 api\n"
+    }
+}
+
+test "a recipe can be pinned to a commit" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "")?
+        let commit = run(["git", "rev-parse", "HEAD"], "${r.dir}/official", r.env)?.trim().clone()
+        r.write(".rel/config.yml", "publish: ${recipe("github", commit)}\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.releases()? == ["api@1.0.1"]
+    }
+}
+
+test "a recipe version finds the tag with the repository name" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "publish: ${recipe("github", "0.2.0")}\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.releases()? == ["api@1.0.1"]
+    }
+}
+
+priv fn unusable(recipe: str, why: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.test.Asserts } fails { Fail } {
+    let r = Repo.new(config: "publish: $recipe\npr: $recipe\n")?
+    r.rel("add -p api 'Fix login'")?
+    r.push()?
+    let before = r.state()?
+    let said = r.refused("release --yes")?
+    has(said, why)
+    if said.contains("[api]") { std.test.fail_msg("the build ran before $recipe was fetched") }
+    has(r.refused("ci")?, why)
+    if r.state()? != before { std.test.fail_msg("$recipe changed something") }
+}
+
+test "a recipe that cannot be fetched stops the release before the build" {
+    provide { std.sys.Host } {
+        unusable(recipe("github", "v9.9.9"), "couldn't fetch")?
+        unusable(recipe("github", "main"), "couldn't fetch")?
+        unusable(recipe("nope"), "no recipe at recipes/nope.sh")?
+        unusable("pkg:git/github.com/t128n/rel@v0.1.0#recipes", "no recipe at recipes")?
+        unusable("pkg:git/github.com/t128n/rel#recipes/github.sh", "should look like")?
+        unusable("github", ".rel/recipes/github.sh")?
+    }
+}
+
+/// Runs both GitHub recipes with `origin` at `url`, where `gh` is signed in to the hosts `known`.
+/// They should ask for the host and repository `want`.
+priv fn asks(url: str, known: str, want: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.test.Asserts } fails { Fail } {
+    let r = Repo.new(config: official())?
+    r.git("remote set-url origin $url")?
+    r.write("body", "x")?
+    r.set_host(Host { releases: [HostRelease { id: 1, tag_name: "v1" }] })?
+    let env = overlay(r.env, [
+        "HOSTS=$known", "HOST_LOG=${r.dir}/hosts", "REL_ARTIFACTS=${r.dir}", "REL_TAG=v1",
+        "REL_BRANCH=rel/release", "REL_BASE=main", "REL_TITLE=x", "REL_BODY=body",
+    ])
+    // A host that the person chose wins.
+    let chosen = overlay(env, ["GH_HOST=ghe.test", "HOST_LOG=${r.dir}/chosen"])
+    for name in ["github", "github-pr"] {
+        let script = "${setting("E2E_ROOT")?}/recipes/$name.sh"
+        run(["sh", script.clone()], r.work, env)?
+        run(["sh", script], r.work, chosen)?
+    }
+    for line in read("${r.dir}/hosts")?.lines() { if line != want { std.test.fail_msg("asked for \"$line\" with $url") } }
+    for line in read("${r.dir}/chosen")?.lines() { if line != "ghe.test " { std.test.fail_msg("asked for \"$line\", not the chosen host") } }
+}
+
+test "the GitHub recipes talk to the host of origin" {
+    provide { std.sys.Host } {
+        asks("https://github.com/me/x", "github.com", "github.com github.com/me/x")?
+        asks("git@acme.ghe.com:me/x.git", "github.com acme.ghe.com", "acme.ghe.com acme.ghe.com/me/x")?
+        asks("git@github.com:/me/x.git", "github.com", "github.com github.com/me/x")?
+        asks("ssh://git@git.acme.com:2222/me/x", "git.acme.com", "git.acme.com git.acme.com/me/x")?
+        asks("https://u:p@git.acme.com:8443/me/x", "git.acme.com", "git.acme.com git.acme.com/me/x")?
+        asks("ssh://git@ssh.github.com:443/me/x", "github.com", "github.com github.com/me/x")?
+        asks("git@work:me/x", "github.com", " ")?
+        asks("/srv/x.git", "github.com", " ")?
+    }
+}
+
+test "the GitHub recipe ignores drafts and attaches every file" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official(), package: "build: mkdir -p dist && echo x > dist/.env.sample\nartifacts: dist/.env.sample\n")?
+        r.set_host(Host { releases: [HostRelease { id: 1, tag_name: "api@1.0.1", draft: true }] })?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("release --yes")?
+        let made = r.host()?.releases
+        assert made.len() == 2
+        assert made[1].tag_name == "api@1.0.1" && !made[1].draft
+        assert made[1].assets == [Asset { name: ".env.sample", text: "x\n" }]
+    }
+}
+
+test "a recipe that is not committed stops the release before the tag" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "publish: deploy\n")?
+        r.write(".gitignore", "dist\n.rel/recipes\n")?
+        r.write(".rel/recipes/deploy.sh", "exit 0\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        let before = r.state()?
+        has(r.refused("release --yes")?, "no recipe called `deploy`")
+        assert r.state()? == before
+    }
+}
+
+test "an npm package without version files is refused" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.write("api/.rel.yml", "version: 1.0.0\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        has(r.refused("release --yes")?, "add it to version-files")
+        assert r.published()?.len() == 0
+    }
+}
+
+test "only the main package becomes the latest release" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.release("api@1.0.1")?.latest == "false"
+        r.write(".rel/config.yml", "${official()}latest: web\n")?
+        r.rel("add -p api -p web 'Fix logout'")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.release("web@1.0.1")?.latest == "true"
+        assert r.release("api@1.0.2")?.latest == "false"
+    }
+}
+
+test "an older version or a prerelease does not become the latest release" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.git("rm -qr web")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.refused("release --yes", fail_in: "npm")?
+        r.git("pull -q")?
+        assert r.release("api@1.0.1")?.latest == "true"
+        r.git("tag api@1.10.0")?
+        r.git("push -q origin api@1.10.0")?
+        let host = r.host()?
+        host.releases = []
+        r.set_host(host)?
+        r.rel("release api@1.0.1 --yes")?
+        assert r.release("api@1.0.1")?.latest == "false"
+        r.rel("pre beta -p api")?
+        r.rel("add -p api 'Fix menu'")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.release("api@1.0.2-beta.0")?.latest == "false"
+    }
+}

@@ -1,0 +1,98 @@
+namespace e2e
+
+/// Presses Ctrl+C during `build`, which has to make the file `$STARTED`.
+priv fn interrupted_build(build: str) needs { pty.PtySys, std.os.Libc, std.sys.Env, std.sys.Fs, std.sys.Process, std.test.Asserts } fails { Fail } {
+    let r = Repo.new(config: official(), package: "build: '$build'\n")?
+    r.rel("add -p api 'Fix login'")?
+    r.push()?
+    let before = r.state()?
+    let started = "${r.dir}/started"
+    let (code, said) = interrupt(r, started, ["STARTED=$started"])?
+    has(said, "nothing was tagged or published")
+    if code != 1 { std.test.fail_msg("exit code $code") }
+    if r.state()? != before { std.test.fail_msg("the interrupted build changed something") }
+    r.left_nothing()?
+}
+
+test "an interrupted build leaves nothing behind" {
+    provide { std.sys.Host, pty.PtySys, std.os.Libc } {
+        interrupted_build("touch $$STARTED; while :; do sleep 0.1; done")?
+        interrupted_build("trap \"exit 0\" INT; touch $$STARTED; while :; do sleep 0.1; done")?
+    }
+}
+
+test "an interrupted push runs no recipe" {
+    provide { std.sys.Host, pty.PtySys, std.os.Libc } {
+        let r = Repo.new(config: "publish: go\n")?
+        r.write(".rel/recipes/go.sh", "touch \"$$OUT\"\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        let started = "${r.dir}/started"
+        r.hook("${r.remote}/hooks/post-receive", "touch $started; sleep 1")?
+        let (code, said) = interrupt(r, started, ["OUT=${r.dir}/out"])?
+        has(said, "`rel release api@1.0.1`")
+        assert code == 1
+        assert r.has_ref("api@1.0.1")?
+        assert !exists("${r.dir}/out")
+    }
+}
+
+test "a failed checkout is cleaned up" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.hook("${r.dir}/hooks/post-checkout", "exit 1")?
+        r.git("config core.hooksPath '${r.dir}/hooks'")?
+        r.refused("release --yes")?
+        assert !r.has_ref("api@1.0.1")?
+    }
+}
+
+test "line ends from git reach neither a build nor a recipe" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "publish: [show, stop]\n", package: "build: mkdir -p dist && cp package.json dist/\nartifacts: dist/*\n")?
+        r.write(".rel/recipes/show.sh", "set -eu\ncat \"$$REL_ARTIFACTS\"/* \"$$REL_NOTES\" > \"$$OUT\"\n")?
+        r.write(".rel/recipes/stop.sh", "set -eu\nif [ \"$$FAIL\" = stop ]; then exit 1; fi\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.git("config core.autocrlf true")?
+        r.git("rm -rq --cached .")?
+        r.git("reset -q --hard")?
+        has(r.read(".rel/recipes/show.sh")?, "\r\n")
+        let out = "${r.dir}/out"
+        r.rel("check")?
+        r.refused("release --yes", fail_in: "stop", env: ["OUT=$out"])?
+        has(read(out)?, "\"version\": \"1.0.1\"")
+        assert !read(out)?.contains("\r")
+        r.git("pull -q")?
+        remove(out)?
+        has(r.rel("release api@1.0.1 --yes", env: ["OUT=$out"])?, "released api@1.0.1")
+        assert !read(out)?.contains("\r")
+        has(r.read(".rel/recipes/show.sh")?, "\r\n")
+        r.rel("add -p api 'Fix logout'")?
+        r.push()?
+        r.rel("prepare")?
+        let log = r.read("api/CHANGELOG.md")?
+        has(log, "- Fix logout\r\n")
+        assert !log.replace("\r\n", "").contains("\n")
+    }
+}
+
+@target(os: "windows")
+test "Git for Windows brings the shell" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "publish: go\n")?
+        r.write(".rel/recipes/go.sh", "cat \"$$REL_ARTIFACTS\"/* > \"$$OUT\"\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        // `C:/Program Files/Git/ucrt64/libexec/git-core`
+        let git = r.git("--exec-path")?
+        for _ in 0..3 { git = std.path.parent_in(.Posix, git) ?? "" }
+        r.rel("release --yes", env: ["PATH=$git/cmd", "OUT=${r.dir}/out"])?
+        assert r.has_ref("api@1.0.1")?
+        assert read("${r.dir}/out")? == "1.0.1\n"
+        r.rel("add -p web\\ 'Fix menu'")?
+        assert r.exists(".rel/web-fix-menu.md")
+    }
+}

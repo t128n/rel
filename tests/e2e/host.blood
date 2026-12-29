@@ -1,0 +1,45 @@
+namespace e2e
+
+/// What the fake `gh` and `npm` published. They keep it in the file that `FAKE_DB` names.
+@derive(Eq, Show, std.Json) pub struct Host {
+    pub releases: Vec<HostRelease> = [],
+    pub pulls: Vec<Pull> = [],
+    pub npm: Vec<Published> = [],
+}
+
+@derive(Eq, Show, std.Json) pub struct HostRelease {
+    pub id: u64,
+    pub tag_name: str,
+    pub draft: bool = false,
+    pub prerelease: bool = false,
+    /// The value of `--latest`, or nothing without it.
+    pub latest: str = "",
+    pub name: str = "",
+    pub body: str = "",
+    pub assets: Vec<Asset> = [],
+}
+
+@derive(Eq, Show, std.Json) pub struct Asset { pub name: str, pub text: str }
+
+@derive(Eq, Show, std.Json) pub struct Pull {
+    pub number: u64,
+    pub open: bool = true,
+    pub title: str = "",
+    pub head: str = "",
+    pub base: str = "",
+    pub body: str = "",
+    pub html_url: str = "https://example.test/pull",
+}
+
+/// A version on npm, such as `@me/api@1.0.0`, and the tag it was published with.
+@derive(Eq, Show, std.Json) pub struct Published { pub version: str, pub tag: str }
+
+pub fn load_host(path: str) -> Host needs { std.sys.Fs } fails { Fail } {
+    if !exists(path) { return Host {} }
+    try { std.json.decode<Host>(read(path)?)? } catch {
+        std.json.Bad { .. } => fail Fail { msg: "$path isn't what the fake programs write" },
+        Fail { msg } => fail Fail { msg },
+    }
+}
+
+pub fn save_host(path: str, host: Host) needs { std.sys.Fs } fails { Fail } { write(path, std.json.encode(host))? }

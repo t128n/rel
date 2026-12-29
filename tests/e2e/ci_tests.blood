@@ -1,0 +1,364 @@
+namespace e2e
+
+test "the pull request workflow ends in the same release" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("ci")?
+        let pull = r.host()?.pulls[0].clone()
+        assert pull.title == "Release api 1.0.1"
+        assert pull.head == "rel/release" && pull.base == "main"
+        has(pull.body, "- Fix login")
+        // Nothing is released before the merge.
+        assert r.releases()?.len() == 0 && !r.has_ref("api@1.0.1")?
+        r.rel("add -p web -b 'New layout'")?
+        r.push()?
+        r.rel("ci")?
+        assert [p.title.clone() for p in r.host()?.pulls] == ["Release api 1.0.1, web 2.0.0"]
+        r.merge_pr()?
+        r.rel("ci")?
+        let main = r.commit_of("main")?
+        assert r.commit_of("api@1.0.1")? == main && r.commit_of("web@2.0.0")? == main
+        assert r.releases()? == ["api@1.0.1", "web@2.0.0"]
+        let before = r.host()?
+        assert before.pulls.len() == 1
+        r.write("x", "x")?
+        r.push()?
+        assert !r.rel("ci")?.contains("released")
+        assert r.host()? == before
+    }
+}
+
+test "notes link to their pull request and the last release" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        let url = r.on_github()?
+        r.git("tag api@1.0.0")?
+        r.git("push -q origin api@1.0.0")?
+        r.rel("add -p api 'Fix login'")?
+        r.git("add -A")?
+        r.git("commit -qm 'Fix login (#3)'")?
+        r.git("switch -qc topic")?
+        r.rel("add -p api 'Fix logout'")?
+        r.git("commit -qm wip")?
+        r.git("switch -q main")?
+        r.git("merge -q --no-ff -m 'Merge pull request #4 from me/topic' topic")?
+        let note = ".rel/api-fix-login.md"
+        r.write(note, r.read(note)?.replace("Fix login", "Fix the login"))?
+        r.git("commit -qam 'Reword (#5)'")?
+        r.rel("add -p web 'Fix menu'")?
+        r.push()?
+        let sha = r.git("rev-parse HEAD")?
+        r.rel("ci")?
+        let body = r.host()?.pulls[0].body.clone()
+        has(body, "- Fix the login ([#3]($url/pull/3))\n- Fix logout ([#4]($url/pull/4))\n")
+        has(body, "- Fix menu ([${sha[0..7]}]($url/commit/$sha))")
+        has(body, "| api | 1.0.0 | [1.0.1]($url/compare/api@1.0.0...$sha) |\n| web | 1.0.0 | 1.0.1 |")
+
+        let shallow = r.shallow()?
+        run(["git", "remote", "set-url", "origin", url.clone()], shallow, r.env)?
+        let said = execute([setting("E2E_REL")?, "ci"], shallow, r.env)?
+        assert said.ok
+        has(said.err, "fetch-depth: 0")
+        assert !r.host()?.pulls[0].body.contains("/pull/")
+
+        r.rel("release --yes")?
+        let end = "[Compare with 1.0.0]($url/compare/api@1.0.0...api@1.0.1)"
+        let made = r.release("api@1.0.1")?
+        assert made.body.trim().ends_with(end)
+        has(made.body, "/pull/3")
+        has(r.read("api/CHANGELOG.md")?, end)
+    }
+}
+
+test "a prerelease and its end go through the pull request" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("pre beta -p api")?
+        r.rel("add -f -p api 'Add search'")?
+        r.push()?
+        r.rel("ci")?
+        assert r.host()?.pulls[0].title == "Release api 1.1.0-beta.0"
+        r.merge_pr()?
+        r.rel("ci")?
+        assert r.release("api@1.1.0-beta.0")?.prerelease
+        r.rel("pre exit -p api")?
+        r.push()?
+        r.rel("ci")?
+        let pull = r.host()?.pulls[1].clone()
+        assert pull.title == "Release api 1.1.0"
+        has(pull.body, "- Add search")
+        has(pull.body, "| api | 1.1.0-beta.0 | 1.1.0 |")
+        r.merge_pr()?
+        r.rel("ci")?
+        assert !r.release("api@1.1.0")?.prerelease
+    }
+}
+
+test "running the ci job again finishes a failed recipe" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("ci")?
+        r.merge_pr()?
+        r.refused("ci", fail_in: "npm")?
+        assert r.published()?.len() == 0 && r.has_ref("api@1.0.1")?
+        r.rel("ci")?
+        assert r.published()? == ["@me/api@1.0.1"]
+        assert r.releases()?.len() == 1
+        has(r.rel("release api@1.0.1 --yes")?, "already on npm")
+    }
+}
+
+test "a build that breaks after the merge is retried on the next push" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official(), package: "build: test ! -e ../broken\n")?
+        r.write("broken", "")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("ci")?
+        r.merge_pr()?
+        r.refused("ci")?
+        assert !r.has_ref("api@1.0.1")? && r.releases()?.len() == 0
+        r.remove("broken")?
+        r.push()?
+        r.rel("ci")?
+        assert r.commit_of("api@1.0.1")? == r.commit_of("main")?
+        assert r.releases()? == ["api@1.0.1"]
+    }
+}
+
+test "ci leaves a local release to the machine that started it" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.refused("release --yes", fail_in: "npm")?
+        r.git("pull -q")?
+        r.rel("ci")?
+        assert r.published()?.len() == 0
+    }
+}
+
+test "a version typed or tagged by hand is never released" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.write("api/CHANGELOG.md", "# api\n\n## 1.0.0\n\nFirst\n")?
+        r.push()?
+        let typed = r.state()?
+        r.rel("ci")?
+        assert r.state()? == typed
+        r.git("tag api@1.0.0")?
+        r.git("push -q --tags")?
+        let tagged = r.state()?
+        r.rel("ci")?
+        assert r.state()? == tagged
+    }
+}
+
+test "ci works without a git identity" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.git("config user.useConfigOnly true")?
+        r.rel("ci", env: ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"])?
+        assert r.host()?.pulls.len() == 1
+    }
+}
+
+test "a withdrawn note takes the pull request with it" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("ci")?
+        assert r.has_ref("rel/release")?
+        r.git("switch -q --orphan old")?
+        r.write("x", "x")?
+        r.git("add -A")?
+        r.git("commit -qm x")?
+        r.git("push -qu origin old")?
+        r.rel("ci")?
+        // The pull request of another branch stays.
+        assert r.has_ref("rel/release")?
+        r.git("switch -q main")?
+        r.git("rm -q .rel/api-fix-login.md")?
+        r.push()?
+        r.rel("ci")?
+        assert !r.has_ref("rel/release")?
+        let before = r.state()?
+        has(r.rel("ci")?, "nothing pending")
+        assert r.state()? == before
+    }
+}
+
+test "ci stops when the tag exists" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.git("tag api@1.0.1")?
+        r.git("push -q --tags")?
+        let before = r.state()?
+        has(r.refused("ci")?, "tag api@1.0.1 already exists")
+        has(r.refused("release --yes")?, "tag api@1.0.1 already exists")
+        assert r.state()? == before
+    }
+}
+
+test "ci stops when git does not allow the tag" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official(), package: "tag: 'my api '\n")?
+        r.git("rm -qr web")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        let before = r.state()?
+        has(r.refused("ci")?, "git doesn't allow a tag")
+        has(r.refused("release --dry-run")?, "git doesn't allow a tag")
+        assert r.state()? == before
+    }
+}
+
+test "ci stops when it cannot open the pull request" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        has(r.refused("ci")?, "set `pr`")
+
+        let r = Repo.new(config: "pr: open\n")?
+        r.write(".rel/recipes/open.sh", "exit 1\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        has(r.refused("ci")?, "couldn't open")
+        let old = r.git("rev-parse HEAD")?
+        r.write("x", "x")?
+        r.push()?
+        r.git("reset -q --hard $old")?
+        has(r.rel("ci")?, "has moved on")
+        r.git("switch -q --detach")?
+        has(r.refused("ci")?, "check out a branch")
+        has(r.refused("release --yes")?, "check out a branch")
+    }
+}
+
+test "a branch and a tag can share a name" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "pr: open\n")?
+        r.write(".rel/recipes/open.sh", "echo \"$$REL_BASE\" > \"$$OUT\"\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.git("switch -qc trunk")?
+        r.git("add -A")?
+        r.git("commit -qm x")?
+        r.git("push -qu origin trunk")?
+        r.git("tag trunk")?
+        r.rel("ci", env: ["OUT=${r.dir}/out"])?
+        assert read("${r.dir}/out")? == "trunk\n"
+        r.rel("release --yes")?
+        assert r.has_ref("api@1.0.1")?
+    }
+}
+
+test "a merged release can be finished by hand" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api -p web 'Fix login'")?
+        r.push()?
+        r.rel("ci")?
+        r.merge_pr()?
+        r.rel("add -p api 'Fix logout'")?
+        r.push()?
+        has(r.rel("release api --yes")?, "newer notes")
+        assert r.releases()? == ["api@1.0.1"]
+        r.rel("ci")?
+        assert r.releases()? == ["api@1.0.1", "web@1.0.1"]
+        assert r.host()?.pulls[1].title == "Release api 1.0.2"
+    }
+}
+
+test "the pull request compares with the tag made in the same run" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        let url = r.on_github()?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("ci")?
+        r.merge_pr()?
+        r.rel("add -p api 'Fix logout'")?
+        r.push()?
+        r.rel("ci")?
+        has(r.host()?.pulls[1].body, "[1.0.2]($url/compare/api@1.0.1...")
+    }
+}
+
+test "a release branch that cannot be removed does not fail ci" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("ci")?
+        r.merge_pr()?
+        run(["git", "-C", r.remote.clone(), "config", "receive.denyDeletes", "true"], r.dir, r.env)?
+        has(r.rel("ci")?, "couldn't remove rel/release")
+        assert r.releases()? == ["api@1.0.1"]
+        has(r.rel("ci")?, "couldn't remove rel/release")
+    }
+}
+
+test "a shallow clone removes the release branch too" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("ci")?
+        r.git("rm -q .rel/api-fix-login.md")?
+        r.push()?
+        r.work = r.shallow()?
+        assert r.git("rev-parse --is-shallow-repository")? == "true"
+        r.rel("ci")?
+        assert !r.has_ref("rel/release")?
+    }
+}
+
+test "every package can have its own pull request" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "${official()}pr-mode: separate\n")?
+        r.rel("add -p api -p web 'Fix login'")?
+        r.rel("add -p web -f 'Add search'")?
+        r.push()?
+        r.rel("ci")?
+        let pulls = ["${p.head}: ${p.title}" for p in r.host()?.pulls]
+        pulls.sort()
+        assert pulls == ["rel/release-api: Release api 1.0.1", "rel/release-web: Release web 1.1.0"]
+        r.merge_pr("rel/release-api")?
+        r.rel("ci")?
+        assert r.releases()? == ["api@1.0.1"]
+        assert !r.has_ref("rel/release-api")? && r.has_ref("rel/release-web")?
+        r.merge_pr("rel/release-web")?
+        r.rel("ci")?
+        assert r.releases()? == ["api@1.0.1", "web@1.1.0"]
+        assert !r.has_ref("rel/release-web")?
+    }
+}
+
+test "changing the pull request mode removes the old branches" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("ci")?
+        r.git("push -q origin main:refs/heads/rel/release-notes")?
+        assert r.has_ref("rel/release")?
+        r.write(".rel/config.yml", "${official()}pr-mode: separate\n")?
+        r.push()?
+        r.rel("ci")?
+        assert !r.has_ref("rel/release")? && r.has_ref("rel/release-api")?
+        r.write(".rel/config.yml", official())?
+        r.push()?
+        r.rel("ci")?
+        assert r.has_ref("rel/release")? && !r.has_ref("rel/release-api")? && r.has_ref("rel/release-notes")?
+    }
+}

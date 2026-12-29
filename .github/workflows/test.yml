@@ -16,6 +16,7 @@ jobs:
       - run: blood check
       - run: blood lint
       - run: blood test
+      - run: cd tests/e2e && blood pkg fetch && blood check && blood lint
 
   test:
     runs-on: ubuntu-24.04
@@ -25,7 +26,7 @@ jobs:
       - uses: ./.github/actions/blood
       - run: tools/build.sh
       - run: dist/rel-linux-x86_64 check
-      - run: python3 tests/e2e/run.py dist/rel-linux-x86_64
+      - run: tests/e2e/run.sh dist/rel-linux-x86_64
       - run: node website/scripts/check-demo.mjs dist/rel-linux-x86_64
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.ref == 'refs/heads/main'
@@ -41,8 +42,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      PYTHONUTF8: 1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/blood
@@ -50,8 +49,7 @@ jobs:
       - run: dist/rel-windows-x86_64.exe check
       - name: Look for DLLs that Windows doesn't have
         run: if llvm-objdump -p dist/rel-windows-x86_64.exe | grep -i "DLL Name. \(vcruntime\|msvcp\)"; then exit 1; fi
-      - run: pip install -q pywinpty==3.1.2
-      - run: python tests/e2e/run.py dist/rel-windows-x86_64.exe
+      - run: tests/e2e/run.sh dist/rel-windows-x86_64.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.ref == 'refs/heads/main'
         with:

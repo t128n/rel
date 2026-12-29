@@ -1,0 +1,108 @@
+namespace e2e
+
+@derive(Eq, Show, std.Json) priv struct Plan { packages: Vec<Planned> }
+@derive(Eq, Show, std.Json) priv struct Planned { name: str, path: str, version: str, prerelease: Option<str>, next: Option<Next>, notes: Vec<PlannedNote> }
+@derive(Eq, Show, std.Json) priv struct Next { version: str, tag: str }
+@derive(Eq, Show, std.Json) priv struct PlannedNote { r#type: str, text: str }
+
+test "check finds what would stop a release and changes nothing" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        let before = r.state()?
+        has(r.rel("check")?, "no problems in 2 packages and 1 note")
+        assert r.state()? == before
+        r.git("remote set-url origin /nowhere")?
+        r.rel("check")?
+        r.write("api/package.json", "{\"version\": \"0.9.0\"}\n")?
+        r.write(".rel/bad.md", "---\napi: patch\n---\n\nx\n")?
+        r.write(".rel/worse.md", "x")?
+        let said = r.refused("check")?
+        has(said, ".rel/bad.md")
+        has(said, ".rel/worse.md")
+        has(said, "found 2 problems")
+        r.remove(".rel/bad.md")?
+        r.remove(".rel/worse.md")?
+        let said = r.refused("check")?
+        has(said, "api: api/package.json has no version 1.0.0")
+        has(said, "found 1 problem\n")
+    }
+}
+
+test "check finds problems in the settings" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "publish: nope\nlatest: shop\n")?
+        has(r.refused("check")?, "`latest` in .rel/config.yml")
+        r.write(".rel/config.yml", "publish: nope\n")?
+        has(r.refused("check")?, "no recipe called `nope`")
+    }
+}
+
+test "scripts can read the plan of any commit" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api -f 'Add \"search\"'")?
+        r.push()?
+        let old = r.git("rev-parse HEAD")?
+        r.rel("add -p web 'Fix menu'")?
+        let before = r.state()?
+        let plan = std.json.decode<Plan>(r.rel("--json")?)?
+        assert plan.packages[0] == Planned {
+            name: "api", path: "api", version: "1.0.0", prerelease: .None,
+            next: .Some(Next { version: "1.1.0", tag: "api@1.1.0" }),
+            notes: [PlannedNote { r#type: "feature", text: "Add \"search\"" }],
+        }
+        assert plan.packages[1].next == .Some(Next { version: "1.0.1", tag: "web@1.0.1" })
+        for revision in [old, "main", "HEAD"] {
+            let then = std.json.decode<Plan>(r.rel("--json --rev $revision")?)?
+            assert then.packages[1].next is .None
+        }
+        has(r.rel("--rev main")?, "web  1.0.0\n")
+        has(r.refused("--rev nope")?, "no commit, branch or tag called nope")
+        assert r.state()? == before
+    }
+}
+
+test "a changelog entry can be printed" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        for text in ["Fix login", "Fix logout"] {
+            r.rel("add -p api '$text'")?
+            r.push()?
+            r.rel("release --yes")?
+        }
+        assert r.rel("changelog api")? == "### Fixes\n\n- Fix logout\n"
+        assert r.rel("changelog", cwd: "api")? == "### Fixes\n\n- Fix logout\n"
+        assert r.rel("changelog api@1.0.1")? == "### Fixes\n\n- Fix login\n"
+        has(r.refused("changelog web")?, "no entry for 1.0.0")
+        has(r.refused("changelog nope")?, "nope")
+    }
+}
+
+test "the version and the help go to standard output" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "")?
+        for (flag, start) in [("--version", "rel "), ("--help", "rel: notes in")] {
+            let said = execute([setting("E2E_REL")?, flag.clone()], r.tmp, r.env)?
+            assert said.ok && said.err == ""
+            assert said.out.starts_with(start)
+        }
+    }
+}
+
+test "the binaries are built only for an untagged version" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.write(".rel.yml", "name: rel\nversion: 1.0.0\n")?
+        r.push()?
+        let due = "${setting("E2E_ROOT")?}/tools/release-due.sh"
+        assert run(["sh", due.clone()], r.work, r.env)? == "true\n"
+        r.git("tag rel@1.0.0")?
+        r.git("push -q --tags")?
+        assert run(["sh", due.clone()], r.work, r.env)? == "true\n"
+        r.write("x", "x")?
+        r.push()?
+        assert run(["sh", due.clone()], r.work, r.env)? == "false\n"
+    }
+}

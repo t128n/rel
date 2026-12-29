@@ -1,0 +1,32 @@
+/// An `npm` that publishes to a file.
+namespace e2e.npm
+
+@derive(std.Json) priv struct Manifest { name: str, version: str }
+
+priv fn serve(args: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { e2e.Fail } {
+    let db = e2e.setting("FAKE_DB")?
+    let host = e2e.load_host(db)?
+    if args.len() > 1 && args[0] == "view" {
+        if !host.npm.any(|p| p.version == args[1]) { fail e2e.Fail { msg: "code E404" } }
+        let parts = args[1].split("@")
+        e2e.print("${parts[parts.len() - 1]}\n")
+        return
+    }
+    if args.len() == 0 || args[0] != "publish" { fail e2e.Fail { msg: "unexpected ${std.text.join(args, " ")}" } }
+    if (std.sys.Env.var("FAIL") ?? "") == "npm" { fail e2e.Fail { msg: "500" } }
+    let package = try { std.json.decode<Manifest>(e2e.read("package.json")?)? } catch {
+        std.json.Bad { .. } => fail e2e.Fail { msg: "can't read package.json" },
+        e2e.Fail { msg } => fail e2e.Fail { msg },
+    }
+    let version = "${package.name}@${package.version}"
+    if host.npm.any(|p| p.version == version) { fail e2e.Fail { msg: "You cannot publish over the previously published versions" } }
+    let tag = if args.len() > 2 && args[1] == "--tag" { args[2].clone() } else { "latest" }
+    host.npm.push(e2e.Published { version, tag })
+    e2e.save_host(db, host)?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemStdio } {
+        try { serve(std.os.args())?; 0 } catch { e2e.Fail { msg } => { std.sys.Stdio.eprintln("npm error $msg"); 1 } }
+    }
+}
