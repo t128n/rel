@@ -14,4 +14,5 @@ for f in "$REL_ARTIFACTS"/* "$REL_ARTIFACTS"/.[!.]*; do
   if [ -e "$f" ]; then set -- "$@" "$f"; fi
 done
 if [ -n "${REL_PRERELEASE:-}" ]; then set -- "$@" --prerelease; fi
+if [ -n "${REL_LATEST:-}" ]; then set -- "$@" "--latest=$REL_LATEST"; fi
 gh release create "$REL_TAG" "$@" --title "$REL_PACKAGE $REL_VERSION" --notes-file "$REL_NOTES"

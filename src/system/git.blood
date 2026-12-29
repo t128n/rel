@@ -12,10 +12,11 @@ priv fn close_watcher(move w: std.sys.SignalWatcher) needs { std.sys.Signals } {
 pub fn with_checkout<T>(root: str, commit: str, body: |Checkout, std.sys.SignalWatcher| -> T from { body } fails E) -> T needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals } fails { Fail, E } {
     let interrupts = try { std.sys.Signals.open([.Int])? } catch { e => fail io_fail(e) }
     defer close_watcher(move interrupts)
-    let temp = run(root, ["mktemp", "-d", "${std.sys.temp_dir()}/rel.XXXXXX"])?
-    let c = Checkout { root: root.clone(), temp, src: std.path.join(temp, "src") }
+    let temp = make_temp()?
+    let c = Checkout { root: root.clone(), temp, src: join(temp, "src") }
     defer c.close()
-    let _ = run(root, ["git", "worktree", "add", "--detach", c.src.clone(), commit.clone()])?
+    // A build gets the same bytes on every system, whatever git does to line ends in the working folder.
+    let _ = run(root, ["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "worktree", "add", "--detach", c.src.clone(), commit.clone()])?
     body(c, interrupts)?
 }
 
@@ -32,10 +33,10 @@ pub fn current_branch(root: str) -> str needs { std.sys.Process } fails { Fail }
 
 pub struct Repo { root: str, prefix: str }
 
-pub fn open_repo(start: str) -> Repo needs { std.sys.Process } fails { Fail } {
-    let argv: Vec<str> = ["env", "-u", "GIT_DIR", "-u", "GIT_WORK_TREE", "git", "rev-parse", "--show-toplevel", "--show-prefix", "--is-inside-work-tree"]
-    let out = try { run(start, argv)? } catch {
-        Fail { msg } => fail Fail { msg: if msg.contains("not a git repository") { "this isn't inside a git repository" } else { replace_all(msg, "`env -u`", "`git rev-parse`") } },
+pub fn open_repo(start: str) -> Repo needs { std.sys.Env, std.sys.Process } fails { Fail } {
+    let argv: Vec<str> = ["git", "rev-parse", "--show-toplevel", "--show-prefix", "--is-inside-work-tree"]
+    let out = try { run_with(start, ["GIT_DIR", "GIT_WORK_TREE"], argv)? } catch {
+        Fail { msg } => fail Fail { msg: if msg.contains("not a git repository") { "this isn't inside a git repository" } else { msg } },
     }
     let lines = std.text.split(out, "\n")
     Repo { root: lines[0].clone(), prefix: lines[1].clone() }
@@ -51,6 +52,10 @@ pub fn remote_refs(root: str) -> Map<str, str> needs { std.sys.Process } fails {
 }
 
 pub fn ref_sha(refs: Map<str, str>, name: str) -> str { refs.lookup(name) ?? "" }
+
+pub fn commit_of(root: str, revision: str) -> str needs { std.sys.Process } fails { Fail } {
+    try { run(root, ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", "$revision^{commit}"])? } catch { _ => fail Fail { msg: "there's no commit, branch or tag called $revision" } }
+}
 
 pub fn commit(src: str, changed: [str], message: str) -> str needs { std.sys.Process } fails { Fail } {
     for path in changed { let _ = run(src, ["git", "add", "--", path.clone()])? }

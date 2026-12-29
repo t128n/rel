@@ -1,10 +1,16 @@
 namespace rel
 
+pub const SAY_WHAT: str = "say what changed: rel add \"Fix the login\""
+
 @derive(Copy) pub enum Consent { Ask, Given, DryRun }
 
 pub enum Command {
-    Status,
-    Add { text: str, kind: Kind, packages: Vec<str> },
+    Status { json: bool, revision: Option<str> },
+    /// Empty text means that rel asks for it, and `-` that it comes from standard input.
+    Add { text: str, word: Option<str>, packages: Vec<str> },
+    Check,
+    Prepare { packages: Vec<str> },
+    Changelog { target: Option<str> },
     Pre { label: Option<str>, packages: Vec<str> },
     Release { targets: Vec<str>, consent: Consent },
     Ci,
@@ -15,7 +21,9 @@ pub enum Command {
 priv struct Words {
     command: str = "",
     words: Vec<str> = [],
-    kind: Option<Kind> = .None,
+    word: Option<str> = .None,
+    json: bool = false,
+    revision: Option<str> = .None,
     packages: Vec<str> = [],
     consent: Consent = .Ask,
 }
@@ -27,16 +35,28 @@ priv fn parse_words(argv: [str]) -> Words fails { Fail } {
     while i < argv.len() {
         let w = argv[i].clone()
         i += 1
-        if plain || !w.starts_with("-") {
+        if plain || w == "-" || !w.starts_with("-") {
             if a.command == "" { a.command = w } else { a.words.push(w) }
             continue
         }
         if w == "--" { plain = true }
         else if w == "-h" || w == "--help" { a.command = "help" }
         else if w == "--version" { a.command = "version" }
-        else if w == "-f" || w == "-b" {
-            if a.kind.is_some() { fail Fail { msg: "use one of -f and -b" } }
-            a.kind = if w == "-f" { .Some(.Feature) } else { .Some(.Breaking) }
+        else if w == "-f" || w == "-b" || w == "-t" || w == "--type" {
+            if a.word.is_some() { fail Fail { msg: "use one of -f, -b and -t" } }
+            let word = if w == "-f" { "feature" } else { "breaking" }
+            if w == "-t" || w == "--type" {
+                if i == argv.len() { fail Fail { msg: "$w needs a type of change, such as fix" } }
+                word = argv[i].clone()
+                i += 1
+            }
+            a.word = Option.Some(word)
+        }
+        else if w == "--json" { a.json = true }
+        else if w == "--rev" {
+            if i == argv.len() { fail Fail { msg: "--rev needs a commit, branch or tag" } }
+            a.revision = Option.Some(argv[i].clone())
+            i += 1
         }
         else if w == "-y" || w == "--yes" { if a.consent is .Ask { a.consent = .Given } }
         else if w == "--dry-run" { a.consent = .DryRun }
@@ -47,7 +67,8 @@ priv fn parse_words(argv: [str]) -> Words fails { Fail } {
         }
         else { fail Fail { msg: "unknown option $w; see `rel --help`" } }
     }
-    if a.kind.is_some() && a.command != "add" && a.command != "help" { fail Fail { msg: "-f and -b only go with `rel add`" } }
+    if a.word.is_some() && a.command != "add" && a.command != "help" { fail Fail { msg: "-f, -b and -t only go with `rel add`" } }
+    if (a.json || a.revision.is_some()) && a.command != "" && a.command != "help" { fail Fail { msg: "--json and --rev only go with `rel` itself" } }
     if !a.packages.is_empty() && a.command != "add" && a.command != "pre" && a.command != "help" { fail Fail { msg: "-p only goes with `rel add` and `rel pre`" } }
     if !(a.consent is .Ask) && a.command != "release" && a.command != "help" { fail Fail { msg: "--yes and --dry-run only go with `rel release`" } }
     a
@@ -56,12 +77,12 @@ priv fn parse_words(argv: [str]) -> Words fails { Fail } {
 pub fn parse_command(argv: [str]) -> Command fails { Fail } {
     let a = parse_words(argv)?
     match a.command {
-        "" => Command.Status,
+        "" => Command.Status { json: a.json, revision: a.revision.clone() },
         "add" => {
             if a.words.len() > 1 { fail Fail { msg: "put the note in quotes: rel add \"${std.text.join(a.words, " ")}\"" } }
             let text = if a.words.is_empty() { "" } else { a.words[0].trim().clone() }
-            if text == "" { fail Fail { msg: "say what changed: rel add \"Fix the login\"" } }
-            Command.Add { text, kind: a.kind ?? Kind.Fix, packages: a.packages.clone() }
+            if text == "" && !a.words.is_empty() { fail Fail { msg: SAY_WHAT } }
+            Command.Add { text, word: a.word.clone(), packages: a.packages.clone() }
         },
         "pre" => {
             if a.words.len() != 1 { fail Fail { msg: "name the prerelease, as in `rel pre beta`, or go back to stable with `rel pre exit`" } }
@@ -70,9 +91,14 @@ pub fn parse_command(argv: [str]) -> Command fails { Fail } {
             Command.Pre { label: .Some(a.words[0].clone()), packages: a.packages.clone() }
         },
         "release" => Command.Release { targets: a.words.clone(), consent: a.consent },
-        "ci" => {
-            if !a.words.is_empty() { fail Fail { msg: "`rel ci` takes no arguments" } }
-            Command.Ci
+        "prepare" => Command.Prepare { packages: a.words.clone() },
+        "changelog" => {
+            if a.words.len() > 1 { fail Fail { msg: "name one package or release, as in `rel changelog api@1.3.0`" } }
+            Command.Changelog { target: if a.words.is_empty() { Option.None } else { Option.Some(a.words[0].clone()) } }
+        },
+        "ci" | "check" => {
+            if !a.words.is_empty() { fail Fail { msg: "`rel ${a.command}` takes no arguments" } }
+            if a.command == "ci" { Command.Ci } else { Command.Check }
         },
         "help" => Command.Help,
         "version" => Command.Version,

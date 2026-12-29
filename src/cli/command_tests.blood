@@ -5,9 +5,9 @@ priv fn words(line: str) -> Vec<str> { std.text.split(line, " ") }
 priv fn bad_command(line: str) -> bool { try { let _ = parse_command(words(line))?; false } catch { Fail { .. } => true } }
 
 test "options go with the commands that use them" {
-    for line in ["-f", "-b release", "-p api", "-p api release", "--yes", "ci --dry-run", "add x -p", "add -f -b x", "add --what x", "what"] { assert bad_command(line) }
+    for line in ["-f", "-b release", "-p api", "-p api release", "--yes", "ci --dry-run", "add x -p", "add -f -b x", "add --what x", "what", "add x -t", "add -f -t fix x", "release -t fix", "check api", "ci --json", "check --rev main", "--rev", "changelog a b"] { assert bad_command(line) }
     for line in ["help", "-h", "--help -f -p api --yes"] { assert parse_command(words(line))? is .Help }
-    assert parse_command(["--version"])? is .Version && parse_command([])? is .Status && parse_command(["ci"])? is .Ci
+    assert parse_command(["--version"])? is .Version && parse_command([])? is .Status { .. } && parse_command(["check"])? is .Check && parse_command(["ci"])? is .Ci
 }
 
 test "a dry run wins over --yes in any order" {
@@ -18,7 +18,7 @@ test "a dry run wins over --yes in any order" {
 
 test "words after -- are text" {
     match parse_command(["add", "-b", "-p", "api", "-p", "web", "--", "-f is gone"])? {
-        .Add { text, kind, packages } => assert text == "-f is gone" && kind is .Breaking && packages == ["api", "web"],
+        .Add { text, word, packages } => assert text == "-f is gone" && word == Option.Some("breaking") && packages == ["api", "web"],
         _ => assert false,
     }
 }

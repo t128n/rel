@@ -2,16 +2,25 @@ namespace rel
 
 test "a note can cover several packages and survives a round trip" {
     let entries = [Entry { package: "@me/api", kind: .Fix }, Entry { package: "web", kind: .Breaking }]
-    let n = parse_note("n.md", format_note(entries, "Fix: the login\n\nMore detail."))?
+    let n = parse_note("n.md", format_note(entries, "Fix: the login\n\nMore detail."), [])?
     assert n.entries == entries
     assert n.text == "Fix: the login\n\nMore detail."
     assert items_for("web", [n]).len() == 1
 }
 
+test "a custom type of change keeps its name, its size and its heading" {
+    let types = parse_config("types:\n  performance: {bump: fix, section: Performance}\n  chore: {}\n")?.types
+    let n = parse_note("n.md", "---\napi: performance\nweb: chore\n---\n\nx\n", types)?
+    assert n.entries[0].kind is .Fix && n.entries[1].kind is .Quiet && format_note(n.entries, "x") == "---\napi: performance\nweb: chore\n---\n\nx\n"
+    let notes = [n]
+    assert changelog_text(items_for("api", notes)) == "### Performance\n\n- x\n\n" && changelog_text(items_for("web", notes)) == ""
+    assert next_version("1.0.0", items_for("web", notes), .None)?.is_none() && next_version("1.0.0", items_for("api", notes), .None)? == Option.Some("1.0.1")
+}
+
 test "an unclear note is refused" {
     let refused: u64 = 0
     for text in ["", "just text", "---\napi: fix\n---\n", "---\napi: patch\n---\n\nx\n", "---\n---\n\nx\n"] {
-        refused += try { let _ = parse_note("n.md", text)?; 0 } catch { Fail { .. } => 1 }
+        refused += try { let _ = parse_note("n.md", text, [])?; 0 } catch { Fail { .. } => 1 }
     }
     assert refused == 5
 }

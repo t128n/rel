@@ -1,0 +1,16 @@
+namespace rel
+
+/// The first half of a release, in the working folder: for people who commit or open pull requests themselves.
+pub fn prepare_here(words: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let w = load_workspace(open_repo(".")?.root)?
+    for word in words { if !w.packages.any(|p| p.name == word) { fail Fail { msg: "there's no package called $word" } } }
+    let refs = remote_refs(w.base)?
+    let linked = with_links(w)
+    let releases = plan(linked, words, refs)?
+    if releases.is_empty() { fail Fail { msg: "nothing to release; add a note with `rel add`" } }
+    check_tags(w.base, releases, refs)?
+    let _ = prepare(w.base, releases, w.notes, linked.repository)?
+    run_prepare(w.base, releases)?
+    for r in releases { say("${r.package.name}  ${r.package.version} -> ${r.version}") }
+    say("commit and push this, then run `rel release`")
+}

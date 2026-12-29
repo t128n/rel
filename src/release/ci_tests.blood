@@ -10,6 +10,11 @@ test "the release pull request says what it releases and how to change it" {
     assert body == "Merge this pull request to release **api 1.0.1**.\n\n| Package | From | To |\n|---|---|---|\n| api | 1.0.0 | [1.0.1](https://github.com/me/x/compare/api@1.0.0...abc) |\n\n## api 1.0.1\n\n### Fixes\n\n- Fix login ([#7](https://github.com/me/x/pull/7))\n\n---\n\nTo change an entry, edit its note in [`.rel`](https://github.com/me/x/tree/main/.rel) on `main`. rel then updates this pull request. Don't commit to this branch, because rel overwrites it.\n"
 }
 
+test "a package's own branch only has characters that are safe in a web address" {
+    assert own_branch("api") == "rel/release-api" && own_branch("@me/web_2.x") == "rel/release-@me/web_2.x"
+    assert own_branch("a b&c#é") == "rel/release-a-b-c---"
+}
+
 test "a long entry never makes the description too big for GitHub" {
     let long = "x"
     while long.len() < 60000 { long = "$long$long" }

@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/blood
       - run: tools/build.sh
+      - run: dist/rel-linux-x86_64 check
       - run: python3 tests/e2e/run.py dist/rel-linux-x86_64
       - run: node website/scripts/check-demo.mjs dist/rel-linux-x86_64
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -31,6 +32,31 @@ jobs:
         with:
           name: rel-linux-x86_64
           path: dist/rel-linux-x86_64
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/blood
+      - run: tools/build.sh
+      - run: dist/rel-windows-x86_64.exe check
+      - name: Look for DLLs that Windows doesn't have
+        run: if llvm-objdump -p dist/rel-windows-x86_64.exe | grep -i "DLL Name. \(vcruntime\|msvcp\)"; then exit 1; fi
+      - run: pip install -q pywinpty==3.1.2
+      - run: python tests/e2e/run.py dist/rel-windows-x86_64.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: rel-windows-x86_64.exe
+          path: dist/rel-windows-x86_64.exe
           if-no-files-found: error
           retention-days: 7
 

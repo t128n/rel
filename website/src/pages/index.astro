@@ -16,9 +16,16 @@ gh release download --repo t128n/rel \\
   --output ~/.local/bin/rel
 chmod +x ~/.local/bin/rel`;
 
+const installOnWindows = (file: string) => `$bin = "$HOME\\.local\\bin"
+New-Item -ItemType Directory -Force $bin | Out-Null
+gh release download --repo t128n/rel \`
+  --pattern ${file} \`
+  --output "$bin\\rel.exe"`;
+
 const systems = [
 	{ id: 'linux', name: 'Linux', file: 'rel-linux-x86_64', needs: 'x86-64, glibc 2.34 or later' },
 	{ id: 'macos', name: 'macOS', file: 'rel-macos-arm64', needs: '15 or later, Apple silicon' },
+	{ id: 'windows', name: 'Windows', file: 'rel-windows-x86_64.exe', needs: '10 or later, x86-64, from rel 0.3.0' },
 ];
 
 const versions = [
@@ -101,7 +108,7 @@ release with \`rel release\``;
 						<button type="button">Copy</button>
 						{systems.map(({ id, name, file, needs }) => (
 							<div id={id}>
-								<pre tabindex="0" aria-label={`Install on ${name}`}>{install(file)}</pre>
+								<pre tabindex="0" aria-label={`Install on ${name}`}>{id === 'windows' ? installOnWindows(file) : install(file)}</pre>
 								<p>{name} {needs}. Needs <code>git</code>, and <code>gh</code> for GitHub.</p>
 							</div>
 						))}
@@ -245,6 +252,7 @@ release with \`rel release\``;
 						<tbody>
 							<tr><td><code>rel</code></td><td>Show versions and pending notes</td></tr>
 							<tr><td><code>rel add "TEXT"</code></td><td>Add a note</td></tr>
+							<tr><td><code>rel check</code></td><td>Find what would stop the next release, for pull requests</td></tr>
 							<tr><td><code>rel release</code></td><td>Release everything that is pending, after a prompt</td></tr>
 							<tr><td><code>rel release --dry-run</code></td><td>Show the plan and stop</td></tr>
 							<tr><td><code>rel release api</code></td><td>Release one package</td></tr>
@@ -261,8 +269,8 @@ release with \`rel release\``;
 				<ul>
 					<li><code>rel</code> is before 1.0. A new minor version can contain breaking changes.</li>
 					<li>Releasing a package doesn't release the packages that depend on it.</li>
-					<li><code>rel</code> doesn't update lockfiles.</li>
-					<li>The automated tests run on Linux only.</li>
+					<li><code>rel</code> updates a lockfile only if you set a <code>prepare</code> command.</li>
+					<li>The automated tests run on Linux and Windows, but not on macOS.</li>
 				</ul>
 			</section>
 		</main>
@@ -271,6 +279,7 @@ release with \`rel release\``;
 			const install = document.querySelector<HTMLElement>('.install')!;
 			const copy = install.querySelector('button')!;
 			if (/Mac/.test(navigator.userAgent)) install.querySelector<HTMLInputElement>('[value=macos]')!.checked = true;
+			if (/Windows/.test(navigator.userAgent)) install.querySelector<HTMLInputElement>('[value=windows]')!.checked = true;
 			copy.addEventListener('click', async () => {
 				const system = install.querySelector<HTMLInputElement>(':checked')!.value;
 				const command = install.querySelector(`#${system} pre`)!.textContent!;

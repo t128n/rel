@@ -22,10 +22,10 @@ priv fn item_text(i: Item) -> str {
     if is_prose(last) { "$out (${i.link})" } else { "$out\n\n  (${i.link})" }
 }
 
-priv fn push_section(mut out: str, title: str, kind: Kind, items: [Item]) {
+priv fn push_section(mut out: str, title: str, items: [Item]) {
     let open = false
     for n in items {
-        if n.kind != kind { continue }
+        if n.section() != title { continue }
         if !open {
             out.push("### $title\n\n")
             open = true
@@ -37,9 +37,15 @@ priv fn push_section(mut out: str, title: str, kind: Kind, items: [Item]) {
 
 pub fn changelog_text(items: [Item]) -> str {
     let out = ""
-    push_section(mut out, "Breaking changes", .Breaking, items)
-    push_section(mut out, "Features", .Feature, items)
-    push_section(mut out, "Fixes", .Fix, items)
+    let titles: Vec<str> = ["Breaking changes", "Features", "Fixes"]
+    let others: Vec<str> = []
+    for i in items {
+        let title = i.section()
+        if title != "" && !titles.contains(title) && !others.contains(title) { others.push(title) }
+    }
+    others.sort()
+    for title in others { titles.push(title.clone()) }
+    for title in titles { push_section(mut out, title, items) }
     out
 }
 
@@ -73,15 +79,18 @@ pub fn add_to_changelog(old: str, name: str, version: str, body: str) -> str {
     keep_line_ends(old, "$above$entry$below")
 }
 
-priv fn section_kind(title: str) -> Option<Kind> {
-    match title { "### Breaking changes" => .Some(.Breaking), "### Features" => .Some(.Feature), "### Fixes" => .Some(.Fix), _ => .None }
+/// An empty item for the changelog heading `title`, if rel writes that heading.
+priv fn section_item(title: str, types: Vec<Custom>) -> Option<Item> {
+    for kind in [Kind.Breaking, Kind.Feature, Kind.Fix] { if kind.section() == title { return .Some(Item { kind, text: "" }) } }
+    for c in types { if c.section != "" && c.section == title { return .Some(Item { kind: c.kind, text: "", custom: Option.Some(c.clone()) }) } }
+    .None
 }
 
 pub struct History { stable: str, items: Vec<Item> }
 
-pub fn since_stable(changelog: str) -> History {
+pub fn since_stable(changelog: str, types: Vec<Custom>) -> History {
     let out = History { stable: "", items: [] }
-    let kind: Option<Kind> = .None
+    let blank: Option<Item> = .None
     let open = false
     let released = false
     for line in changelog.lines() {
@@ -91,14 +100,17 @@ pub fn since_stable(changelog: str) -> History {
                 out.stable = version.clone()
                 break
             }
-            kind = .None
+            blank = .None
             open = false
         } else if line.starts_with("### ") {
-            kind = if released { section_kind(line.trim()) } else { .None }
+            blank = if released { section_item(line[4..].trim(), types) } else { .None }
             open = false
-        } else if kind is .Some(k) {
+        } else if blank.is_some() {
             if line.starts_with("- ") {
-                out.items.push(Item { kind: k, text: line[2..].clone() })
+                if blank.clone() is .Some(i) {
+                    i.text = line[2..].clone()
+                    out.items.push(i)
+                }
                 open = true
             } else if open && (line.trim() == "" || line.starts_with("  ")) {
                 let last = out.items.len() - 1
@@ -107,7 +119,7 @@ pub fn since_stable(changelog: str) -> History {
         }
     }
     let items: Vec<Item> = []
-    for i in out.items { if i.text.trim() != "" { items.push(Item { kind: i.kind, text: i.text.trim().clone() }) } }
+    for i in out.items { if i.text.trim() != "" { items.push(Item { kind: i.kind, text: i.text.trim().clone(), custom: i.custom.clone() }) } }
     out.items = items
     out
 }

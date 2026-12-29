@@ -29,7 +29,7 @@ priv fn raise(v: semver.Version, by: Kind) -> semver.Version {
     match by {
         .Breaking => semver.Version.new(v.major + 1, 0, 0),
         .Feature => semver.Version.new(v.major, v.minor + 1, 0),
-        .Fix => semver.Version.new(v.major, v.minor, v.patch + 1),
+        .Fix | .Quiet => semver.Version.new(v.major, v.minor, v.patch + 1),
     }
 }
 
@@ -42,7 +42,9 @@ priv fn counter(v: semver.Version, label: str) -> u64 {
 pub fn next_version(current: str, items: [Item], label: Option<str>) -> Option<str> fails { Fail } {
     let v = parse_version(current)?
     let moved = v.is_prerelease() && label != Option.Some(prerelease_label(current))
-    if items.is_empty() && !moved { return .None }
+    let counted = false
+    for i in items { if i.kind > Kind.Quiet { counted = true } }
+    if !counted && !moved { return .None }
     let need = largest(v.major, items)
     let stays = v.is_prerelease() && size(v) >= need
     let core = if stays { semver.Version.new(v.major, v.minor, v.patch) } else { raise(v, need) }
@@ -54,12 +56,17 @@ pub fn next_version(current: str, items: [Item], label: Option<str>) -> Option<s
     .Some(next)
 }
 
+pub fn is_newer(version: str, than: str) -> bool {
+    let none = semver.Version.new(0, 0, 0)
+    (semver.Version.parse(version) ?? none) > (semver.Version.parse(than) ?? none)
+}
+
 priv fn is_version_byte(b: u8) -> bool {
     (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '.' || b == '-' || b == '+'
 }
 
-priv fn find_version(line: str, version: str) -> Option<u64> {
-    let from = 0
+priv fn find_version(line: str, version: str, start: u64) -> Option<u64> {
+    let from = start
     loop {
         let at = line.find_from(version, from) ?? return .None
         let end = at + version.len()
@@ -72,7 +79,7 @@ priv fn find_version(line: str, version: str) -> Option<u64> {
 priv fn replace_all(text: str, from: str, to: str) -> str {
     let out = ""
     let rest = text.clone()
-    while find_version(rest, from) is .Some(at) {
+    while find_version(rest, from, 0) is .Some(at) {
         out.push("${rest[0..at]}$to")
         rest = rest[at + from.len()..].clone()
     }
@@ -97,7 +104,7 @@ pub fn set_version(path: str, text: str, from: str, to: str) -> str fails { Fail
     for i in 0..lines.len() {
         let line = lines[i].clone()
         if marked && !line.contains("rel-version") { continue }
-        let .Some(at) = find_version(line, from) else { continue }
+        let .Some(at) = find_version(line, from, 0) else { continue }
         if !marked && !is_version_key(line[0..at]) { continue }
         hits += 1
         lines[i] = if marked { replace_all(line, from, to) } else { "${line[0..at]}$to${line[at + from.len()..]}" }

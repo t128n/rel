@@ -9,9 +9,14 @@ description: Every command, option, file and setting of rel.
 |---|---|
 | `rel` | Shows each package, its version, and its pending notes |
 | `rel add "TEXT"` | Adds a note for the package in the current folder |
+| `rel add` | Asks for the type of change and the text |
+| `rel add -` | Takes the text from standard input. It can have several lines |
+| `rel check` | Finds problems that would stop the next release. Changes nothing and needs no network |
+| `rel prepare [PACKAGE...]` | Updates versions and changelogs in the working folder, and nothing else |
 | `rel release` | Releases everything that is pending |
 | `rel release PACKAGE...` | Releases only these packages |
 | `rel release TAG...` | Builds and publishes existing tags again |
+| `rel changelog [PACKAGE or TAG]` | Prints a changelog entry: the newest one of a package, or the one of a tag |
 | `rel pre NAME` | Starts [prereleases](prereleases.md), such as `rel pre beta`, for the package in the current folder |
 | `rel pre exit` | Goes back to stable releases |
 | `rel ci` | Releases what was merged, then updates the release pull request |
@@ -24,11 +29,22 @@ description: Every command, option, file and setting of rel.
 |---|---|---|
 | `-f` | `add` | Marks the note as a feature |
 | `-b` | `add` | Marks the note as a breaking change |
+| `-t TYPE`, `--type TYPE` | `add` | Marks the note as another [type of change](#types-of-changes) |
 | `-p PACKAGE` | `add`, `pre` | Names a package or its folder. Repeat it for several packages |
 | `-y`, `--yes` | `release` | Releases without a prompt. Required when there is no terminal |
 | `--dry-run` | `release` | Shows the plan and stops |
+| `--json` | `rel` | Prints the packages, notes and next versions [as JSON](#json) |
+| `--rev REV` | `rel` | Reads a commit, branch or tag instead of the working folder |
 
-A note without `-f` or `-b` is a fix.
+A note without `-f`, `-b` or `-t` is a fix.
+
+### JSON
+
+`rel --json` prints one object. `next` is `null` if nothing causes a release:
+
+```json
+{"packages":[{"name":"api","path":"services/api","version":"1.2.3","prerelease":null,"next":{"version":"1.3.0","tag":"api@1.3.0"},"notes":[{"type":"feature","text":"Add search"}]}]}
+```
 
 ## Version changes
 
@@ -39,6 +55,28 @@ The largest change among the pending notes decides the next version.
 | fix | `1.2.4` | `0.2.4` |
 | feature | `1.3.0` | `0.3.0` |
 | breaking | `2.0.0` | `0.3.0` |
+
+## Types of changes
+
+`fix`, `feature` and `breaking` are built in. Add your own in `.rel/config.yml`:
+
+```yaml
+types:
+  performance:
+    bump: fix
+    section: Performance
+  chore:
+    bump: none
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `bump` | `none` | How far it raises the version: like a `breaking` change, a `feature`, a `fix`, or `none` |
+| `section` | none | The heading in the changelog. Without one, the note doesn't appear there |
+
+A name has lowercase letters, digits and dashes. Your headings come after the built-in ones, in alphabetical order.
+
+Notes with `bump: none` don't cause a release. They wait until another note does, and then they are released with it.
 
 ## Tags
 
@@ -64,7 +102,8 @@ If such a package already has tags like `v1.2.0`, `rel` still counts those versi
 | `name` | the folder name | The package name. Required at the top of the repository |
 | `prerelease` | none | The name of the current [prereleases](prereleases.md), such as `beta`. `rel pre` sets it |
 | `tag` | `<name>@` | The text before the version in a [tag](#tags) |
-| `version-files` | none | Other files that contain the version, relative to the package folder |
+| `version-files` | none | Other files that contain the version, relative to the package folder. `FILE#KEY` picks [one key](setup.md#keep-other-files-on-the-same-version) |
+| `prepare` | from `config.yml` | Commands to run after `rel` updated the versions. What they change is [part of the release](setup.md#update-a-lockfile) |
 | `build` | from `config.yml` | Commands to run in the package folder |
 | `artifacts` | from `config.yml` | Files to publish, as paths or shell patterns |
 | `publish` | from `config.yml` | [Recipes](recipes.md) to run, in order |
@@ -73,13 +112,17 @@ If such a package already has tags like `v1.2.0`, `rel` still counts those versi
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `prepare` | none | Shared default for `prepare` |
 | `build` | none | Shared default for `build` |
 | `artifacts` | none | Shared default for `artifacts` |
 | `publish` | none | Shared default for `publish` |
 | `pr` | none | The [recipe](recipes.md) that opens the release pull request |
+| `pr-mode` | `combined` | `separate` opens [one pull request for each package](ci.md#one-pull-request-for-each-package) |
+| `latest` | the main package | The package whose releases can be [the latest on GitHub](recipes.md#the-latest-release-on-github) |
+| `types` | none | Your own [types of changes](#types-of-changes) |
 | `repository` | from `origin` | The web address that [links](notes.md#links) in release notes start with |
 
-`version-files`, `build`, `artifacts`, and `publish` take one value or a list. A value in `.rel.yml` replaces the shared value.
+`version-files`, `prepare`, `build`, `artifacts`, and `publish` take one value or a list. A value in `.rel.yml` replaces the shared value.
 
 ## Recipe references
 
@@ -94,4 +137,4 @@ The second form is a [package URL](https://packageurl.org) of the type `git`. `H
 
 ## Note files
 
-A note is a Markdown file in `.rel/`. Its header names each package and the kind of change: `fix`, `feature`, or `breaking`. [Write notes](notes.md) shows an example.
+A note is a Markdown file in `.rel/`. Its header names each package and the kind of change: `fix`, `feature`, `breaking`, or [your own](#types-of-changes). [Write notes](notes.md) shows an example.

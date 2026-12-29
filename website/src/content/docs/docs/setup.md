@@ -31,7 +31,27 @@ version-files: package.json
 VERSION = "1.2.0"  # rel-version
 ```
 
+If a file has several versions, name the key after a `#`. This works for JSON, YAML, and TOML:
+
+```yaml
+version-files:
+  - package.json
+  - chart/Chart.yaml#appVersion
+  - pyproject.toml#project.version
+```
+
 The file must already contain the current version. Otherwise the release stops before it changes anything.
+
+## Update a lockfile
+
+Commands in `prepare` run after `rel` updated the versions and changelogs. The files that they change become part of the release commit, or of the release pull request:
+
+```yaml
+version-files: package.json
+prepare: npm install --package-lock-only
+```
+
+They run in the package folder, only for packages that are released, and get the variables `REL_PACKAGE`, `REL_VERSION`, `REL_TAG`, and `REL_PRERELEASE`. `rel` commits everything that Git doesn't ignore, so ignore folders such as `node_modules`.
 
 ## Build and publish
 
@@ -45,7 +65,7 @@ publish:
   - pkg:git/github.com/t128n/rel@0.2.0#recipes/npm.sh
 ```
 
-- `build` runs in the package folder. Use a list for several commands. Put quotes around a command that contains a colon and a space.
+- `build` runs in the package folder, with `sh` on every system. Use a list for several commands. Put quotes around a command that contains a colon and a space.
 - `artifacts` names the files to publish. Paths start from the package folder. Every pattern must match at least one file, and everything it matches must be a file that isn't empty. A subfolder stops the release.
 - `publish` names the [recipes](recipes.md) to run. The official `github.sh` creates a GitHub release with the artifacts attached. The official `npm.sh` runs `npm publish`.
 
@@ -75,5 +95,7 @@ Commit and push your changes. Then check the plan and release:
 rel release --dry-run
 rel release
 ```
+
+To commit the new versions yourself, run `rel prepare`. It updates the versions and changelogs in your working folder. Commit and push them, then run `rel release`.
 
 To release by merging a pull request instead, [set up CI](ci.md). To try a version before everyone gets it, [make a prerelease](prereleases.md).

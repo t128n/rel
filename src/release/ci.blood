@@ -1,6 +1,32 @@
 namespace rel
 
 priv const PR_BRANCH: str = "rel/release"
+priv const SEPARATE: str = "Rel: pull request"
+
+/// The branch of a package's own pull request. A recipe puts it in a web address, so it only keeps characters that are safe there.
+pub fn own_branch(package: str) -> str {
+    let out = "$PR_BRANCH-"
+    for i in 0..package.len() {
+        let b = package.byte(i)
+        if b < 128 && (std.text.is_ascii_alnum(b) || b == '.' || b == '_' || b == '@' || b == '/') { out.push_byte(b) } else { out.push("-") }
+    }
+    out
+}
+
+priv struct Request { branch: str, releases: Vec<Release> }
+
+priv fn requests(w: Workspace, releases: [Release]) -> Vec<Request> needs { std.sys.Process } fails { Fail } {
+    if releases.is_empty() { return [] }
+    if !w.config.separate_prs { return [Request { branch: PR_BRANCH.clone(), releases: releases.to_vec() }] }
+    let out: Vec<Request> = []
+    for r in releases {
+        let branch = own_branch(r.package.name)
+        let _ = try { run(w.base, ["git", "check-ref-format", "refs/heads/$branch"])? } catch { _ => fail Fail { msg: "git doesn't allow a branch called `$branch`; set another `name` in ${at("", r.package.dir, ".rel.yml")}" } }
+        if out.any(|q| q.branch == branch) { fail Fail { msg: "two packages would share the branch `$branch`; set another `name` in ${at("", r.package.dir, ".rel.yml")}" } }
+        out.push(Request { branch, releases: [r.clone()] })
+    }
+    out
+}
 
 pub fn pr_body(releases: [Release], repository: Option<str>, base: str, head: str) -> str {
     let what = if releases.len() == 1 { "**${releases[0].package.name} ${releases[0].version}**" } else { "${releases.len()} packages" }
@@ -22,29 +48,43 @@ pub fn pr_body(releases: [Release], repository: Option<str>, base: str, head: st
     out
 }
 
-priv fn prepare_pr(c: Checkout, w: Workspace, releases: [Release], recipe: str, base: str, head: str) needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+priv fn prepare_pr(c: Checkout, w: Workspace, request: Request, recipe: str, base: str, head: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let releases = request.releases.clone()
     let script = recipe_path(c.src, c.temp, recipe)?
-    let changed = prepare(c.src, releases, w.notes, w.repository)?
-    let made = commit(c.src, changed, title(releases))?
-    let _ = run(c.root, ["git", "push", "origin", "+$made:refs/heads/$PR_BRANCH"])?
-    let body = std.path.join(c.temp, "body.md")
+    let changed = prepare_checkout(c.src, releases, w.notes, w.repository)?
+    let message = if request.branch == PR_BRANCH { title(releases) } else { "${title(releases)}\n\n$SEPARATE" }
+    let made = commit(c.src, changed, message)?
+    let _ = run(c.root, ["git", "push", "origin", "+$made:refs/heads/${request.branch}"])?
+    let body = join(c.temp, "body.md")
     write(body, pr_body(releases, w.repository, base, head))?
-    let vars: Vec<str> = ["REL_BRANCH=$PR_BRANCH", "REL_BASE=$base", "REL_TITLE=${title(releases)}", "REL_BODY=$body"]
-    if !run_shown(c.src, vars, ["sh", script])? { fail Fail { msg: "`$recipe` couldn't open the release PR" } }
+    let vars: Vec<str> = ["REL_BRANCH=${request.branch}", "REL_BASE=$base", "REL_TITLE=${title(releases)}", "REL_BODY=$body"]
+    if !run_sh(c.src, vars, [script])? { fail Fail { msg: "`$recipe` couldn't open the release PR" } }
 }
 
-priv fn withdraw_pr(w: Workspace, sha: str, head: str) needs { std.sys.Process, std.sys.Stdio } {
+priv fn withdraw_pr(w: Workspace, branch: str, sha: str, head: str) needs { std.sys.Process, std.sys.Stdio } {
     try {
         let fetch: Vec<str> = ["git", "fetch", "-q"]
         if run(w.base, ["git", "rev-parse", "--is-shallow-repository"])? == "true" { fetch.push("--unshallow") }
-        for a in ["origin", "refs/heads/$PR_BRANCH"] { fetch.push(a.clone()) }
+        for a in ["origin", "refs/heads/$branch"] { fetch.push(a.clone()) }
         let _ = run(w.base, fetch)?
+        if branch != PR_BRANCH && !run(w.base, ["git", "log", "-1", "--format=%B", sha.clone()])?.contains("\n$SEPARATE") { return }
         if run(w.base, ["git", "merge-base", head.clone(), "$sha^"])? != run(w.base, ["git", "rev-parse", "$sha^"])? {
-            return say("nothing pending; $PR_BRANCH doesn't start from this branch, so it stays")
+            return say("$branch doesn't start from this branch, so it stays")
         }
-        let _ = run(w.base, ["git", "push", "--force-with-lease=refs/heads/$PR_BRANCH:$sha", "origin", ":refs/heads/$PR_BRANCH"])?
-        say("nothing pending, so rel removed $PR_BRANCH")
-    } catch { Fail { msg } => say("nothing pending, but rel couldn't remove $PR_BRANCH: $msg") }
+        let _ = run(w.base, ["git", "push", "--force-with-lease=refs/heads/$branch:$sha", "origin", ":refs/heads/$branch"])?
+        say("removed $branch, because it has nothing left to release")
+    } catch { Fail { msg } => say("couldn't remove $branch: $msg") }
+}
+
+priv fn withdraw_old(w: Workspace, wanted: Vec<Request>, refs: Map<str, str>, head: str) needs { std.sys.Process, std.sys.Stdio } {
+    let names = refs.keys()
+    names.sort()
+    for ref in names {
+        if !ref.starts_with("refs/heads/") { continue }
+        let branch = ref["refs/heads/".len()..].clone()
+        if branch != PR_BRANCH && !branch.starts_with("$PR_BRANCH-") { continue }
+        if !wanted.any(|q| q.branch == branch) { withdraw_pr(w, branch, ref_sha(refs, ref), head) }
+    }
 }
 
 pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
@@ -62,10 +102,10 @@ pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sy
         }
     }
     if !merged.is_empty() {
-        let _ = ship(w.base, head, merged, .Prepared)?
+        let _ = ship(w, head, merged, .Prepared)?
         refs = remote_refs(w.base)?
     }
-    if !unfinished.is_empty() { let _ = ship(w.base, head, unfinished, .Tagged)? }
+    if !unfinished.is_empty() { let _ = ship(w, head, unfinished, .Tagged)? }
 
     if ref_sha(refs, "refs/heads/$branch") != head {
         say("$branch has moved on; its own run updates the release PR")
@@ -73,13 +113,13 @@ pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sy
     }
     let pending = plan(w, [], refs)?
     if pending.is_empty() {
-        let old = ref_sha(refs, "refs/heads/$PR_BRANCH")
-        if old == "" { say("nothing pending") } else { withdraw_pr(w, old, head) }
-        return
+        say("nothing pending")
+        return withdraw_old(w, [], refs, head)
     }
     check_tags(w.base, pending, refs)?
     let .Some(recipe) = w.config.pr else { fail Fail { msg: "releases are pending; set `pr` in .rel/config.yml to get a release PR" } }
     let linked = with_links(w)
-    let releases = plan(linked, [], refs)?
-    with_checkout(w.base, head, |c, _| prepare_pr(c, linked, releases, recipe, branch, head)?)?
+    let wanted = requests(w, plan(linked, [], refs)?)?
+    for request in wanted { with_checkout(w.base, head, |c, _| prepare_pr(c, linked, request, recipe, branch, head)?)? }
+    withdraw_old(w, wanted, refs, head)
 }

@@ -23,7 +23,9 @@ Write for someone who uses the package and hasn't seen the code. Start with what
 | Refactor config loading | No note, because nobody notices |
 | Rename `timeout` option | Rename the `timeout` option to `timeoutMs`. Update your config, because `timeout` is now ignored |
 
-`rel add` takes one line. If a change needs more, such as steps to upgrade or an example, open the note and add paragraphs below the first one.
+`rel add "TEXT"` is for one line. If a change needs more, such as steps to upgrade or an example, open the note and add paragraphs below the first one. You can also send the whole text to `rel add -`. If you run `rel add` without a text, it asks for one.
+
+If fixes, features and breaking changes aren't enough, [add your own types](reference.md#types-of-changes).
 
 ## Edit a note
 

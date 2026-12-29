@@ -6,10 +6,30 @@ priv fn pad(s: str, width: u64) -> str {
     out
 }
 
-pub fn item_line(i: Item) -> str { "  ${pad(i.kind.word(), 8)}  ${i.text.lines()[0]}" }
+pub fn item_line(i: Item) -> str { "  ${pad(i.word(), 8)}  ${i.text.lines()[0]}" }
 
-pub fn status() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
-    let w = load_workspace(open_repo(".")?.root)?
+priv fn json_str(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    std.json.push_str(mut out, s)
+    out.to_str() ?? ""
+}
+
+priv fn json_list(items: Vec<str>) -> str { "[${std.text.join(items, ",")}]" }
+
+/// One line of JSON. `next` is null when nothing causes a release.
+priv fn as_json(w: Workspace) -> str needs { std.sys.Process } fails { Fail } {
+    let packages: Vec<str> = []
+    for p in w.packages {
+        let next = if next_release(p, w)? is .Some(r) { "{\"version\":${json_str(r.version)},\"tag\":${json_str(r.tag)}}" } else { "null" }
+        let pre = if p.prerelease is .Some(label) { json_str(label) } else { "null" }
+        let notes: Vec<str> = []
+        for i in items_for(p.name, w.notes) { notes.push("{\"type\":${json_str(i.word())},\"text\":${json_str(i.text)}}") }
+        packages.push("{\"name\":${json_str(p.name)},\"path\":${json_str(if p.dir == "" { "." } else { p.dir })},\"version\":${json_str(p.version)},\"prerelease\":$pre,\"next\":$next,\"notes\":${json_list(notes)}}")
+    }
+    "{\"packages\":${json_list(packages)}}\n"
+}
+
+priv fn as_text(w: Workspace) -> str needs { std.sys.Process } fails { Fail } {
     if w.packages.is_empty() { fail Fail { msg: "no packages yet; start with `rel add \"What changed\"`" } }
     let width = 0
     for p in w.packages { width = std.num.max(width, std.text.char_count(p.name)) }
@@ -18,13 +38,29 @@ pub fn status() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fai
     for p in w.packages {
         out.push("${pad(p.name, width)}  ${p.version}")
         if p.prerelease is .Some(label) { out.push(" ($label)") }
+        let items = items_for(p.name, w.notes)
         if next_release(p, w)? is .Some(r) {
             pending = true
             out.push(" -> ${r.version}")
-            for i in r.items { out.push("\n${item_line(i)}") }
+            items = r.items.clone()
         }
+        for i in items { out.push("\n${item_line(i)}") }
         out.push("\n")
     }
     if pending { out.push("\nrelease with `rel release`\n") }
+    out
+}
+
+pub fn status(json: bool, revision: Option<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
+    let root = open_repo(".")?.root
+    let out = if revision is .Some(name) {
+        with_checkout(root, commit_of(root, name)?, |c, _| {
+            let w = load_workspace(c.src)?
+            if json { as_json(w)? } else { as_text(w)? }
+        })?
+    } else {
+        let w = load_workspace(root)?
+        if json { as_json(w)? } else { as_text(w)? }
+    }
     print(out)?
 }

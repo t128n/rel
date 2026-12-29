@@ -15,7 +15,7 @@ blood build rel.main --release -o ./rel
 python3 tests/e2e/run.py ./rel
 ```
 
-The end-to-end tests replace `gh` and `npm` with the scripts in `tests/e2e/bin`. They never publish anything.
+The end-to-end tests replace `gh` and `npm` with the scripts in `tests/e2e/bin`. They never publish anything. On Windows, run these commands in Git Bash, build `./rel.exe`, set `PYTHONUTF8=1`, and install `pywinpty` with `pip`.
 
 ## Find your way around
 
@@ -74,10 +74,10 @@ Add a note to every change that users notice, and commit it with the change:
 `rel` releases itself in GitHub Actions. You merge two kinds of pull requests:
 
 1. Merge your change, with its note, into `main`. `rel ci` opens or updates a pull request called `Release rel X.Y.Z`.
-2. Merge that pull request. The `release` workflow tests the commit and builds the Linux and macOS binaries. Then the new `rel` tags the commit and publishes both.
+2. Merge that pull request. The `release` workflow tests the commit and builds the binaries for Linux, macOS, and Windows. Then the new `rel` tags the commit and publishes them.
 
 If the workflow fails, fix the cause and re-run the failed jobs. If you re-run them more than 7 days later, re-run all jobs, because the binaries have expired.
 
-`rel release` on your own machine stops before the tag, because one machine can't build both binaries.
+`rel release` on your own machine stops before the tag, because one machine can't build all binaries.
 
 `rel` uses its own recipes by package URL, pinned in `.rel/config.yml`. A change in `recipes` takes effect here, and in other repositories, when the pinned version changes.

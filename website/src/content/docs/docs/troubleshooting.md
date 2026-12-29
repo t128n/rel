@@ -31,9 +31,11 @@ The message says "tagged but not fully published".
 | `nothing to release; add a note with rel add` | Add a note, then commit and push it |
 | `this folder isn't in a package; name one with -p` | Change to a package folder, or add `-p PACKAGE` |
 | `add --yes to release without a prompt` | Add `--yes`. There is no terminal to ask on |
-| `... has no version 1.2.0 to update` | Make the file match `version` in `.rel.yml`, or mark the line with `rel-version` |
+| `... has no version 1.2.0 to update` | Make the file match `version` in `.rel.yml`, mark the line with `rel-version`, or [name the key](setup.md#keep-other-files-on-the-same-version) |
 | `tag ... already exists; to continue after it, set ...` | Set `version` in `.rel.yml` as the message says. `rel` then releases the version after it |
 | `git doesn't allow a tag called ...` | Set `tag` in `.rel.yml` to a prefix without spaces, such as `my-app@` |
 | `couldn't fetch the recipe ...` | Check that the tag or commit exists. For a private repository, check that `git fetch` works with its `https://` address |
+| `preparing ... failed at ...` | Fix the `prepare` command, then release again. Nothing was tagged |
+| `there's no type of change called ...` | Use one of the listed types, or [add your own](reference.md#types-of-changes) |
 | `there's no recipe called ...` | Add the file to `.rel/recipes`, or use a [package URL](recipes.md) |
 | `releases are pending; set pr ...` | [Turn on the release pull request](ci.md#set-it-up) |

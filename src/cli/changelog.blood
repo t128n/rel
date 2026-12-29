@@ -1,0 +1,25 @@
+namespace rel
+
+pub fn show_changelog(word: Option<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let repo = open_repo(".")?
+    let w = load_workspace(repo.root)?
+    let name = ""
+    let version = ""
+    if word is .Some(text) {
+        if w.packages.find(|p| p.name == text) is .Some(p) {
+            name = p.name.clone()
+            version = p.version.clone()
+        } else if as_tag(w, text) is .Some(r) {
+            name = r.package.name.clone()
+            version = r.version.clone()
+        } else { fail Fail { msg: "there's no package or release called $text" } }
+    } else {
+        let dir = note_dirs([], repo)?[0].clone()
+        let .Some(p) = w.packages.find(|p| p.dir == dir) else { fail Fail { msg: "no packages yet; start with `rel add \"What changed\"`" } }
+        name = p.name.clone()
+        version = p.version.clone()
+    }
+    let .Some(p) = w.packages.find(|p| p.name == name) else { return }
+    let .Some(entry) = changelog_entry(read_changelog(w.base, p.dir)?, version) else { fail Fail { msg: "the changelog of $name has no entry for $version" } }
+    print("$entry\n")?
+}

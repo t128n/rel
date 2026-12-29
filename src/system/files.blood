@@ -25,6 +25,24 @@ pub fn remove(path: str) needs { std.sys.Fs } fails { Fail } {
     try { std.sys.Fs.remove(path)? } catch { e => fail io_fail(e) }
 }
 
-pub fn at(base: str, dir: str, file: str) -> str { std.path.join(std.path.join(base, dir), file) }
+/// Makes an empty folder that only this user can open.
+pub fn make_temp() -> str needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    let (pid, nonce) = std.sys.Fs.temp_seed("rel")
+    let path = "${forward(std.sys.temp_dir())}/rel.$pid-$nonce"
+    try { std.sys.Fs.create_dir_mode(path, 448u32)? } catch { e => fail io_fail(e) }
+    path
+}
 
-pub fn leaf(path: str) -> str { std.path.file_name(path) ?? "" }
+// Paths have "/" on every system, because git, `sh` and the settings use it. Windows accepts it too.
+
+priv fn forward(path: str) -> str { if std.path.host_flavor() is .Windows { path.replace("\\", "/") } else { path.clone() } }
+
+pub fn join(base: str, path: str) -> str { std.path.join_in(.Posix, base, path) }
+
+pub fn parent(path: str) -> Option<str> { try { Option.Some(std.path.parent_in(.Posix, path)?) } catch { std.NotFound { .. } => .None } }
+
+pub fn normalize(path: str) -> str { std.path.normalize_in(.Posix, path) }
+
+pub fn at(base: str, dir: str, file: str) -> str { join(join(base, dir), file) }
+
+pub fn leaf(path: str) -> str { std.path.file_name_in(.Posix, path) ?? "" }

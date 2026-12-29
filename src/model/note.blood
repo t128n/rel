@@ -1,19 +1,46 @@
 namespace rel
 
-@derive(Copy, Eq, Ord, Show) pub enum Kind { Fix, Feature, Breaking }
+/// How far a change raises the version, smallest first. A `Quiet` change never causes a release.
+@derive(Copy, Eq, Ord, Show) pub enum Kind { Quiet, Fix, Feature, Breaking }
 
-@derive(Eq, Show) pub struct Entry { package: str, kind: Kind }
+/// A type of change from .rel/config.yml, next to the built-in ones.
+@derive(Eq, Show) pub struct Custom { name: str, kind: Kind, section: str }
+
+@derive(Eq, Show) pub struct Entry { package: str, kind: Kind, custom: Option<Custom> = .None }
 
 pub struct Note { file: str, entries: Vec<Entry>, text: str, link: str = "" }
 
-pub struct Item { kind: Kind, text: str, link: str = "" }
+pub struct Item { kind: Kind, text: str, link: str = "", custom: Option<Custom> = .None }
 
 pub fn Kind.word(k: Kind) -> str {
-    match k { .Fix => "fix", .Feature => "feature", .Breaking => "breaking" }
+    match k { .Quiet => "none", .Fix => "fix", .Feature => "feature", .Breaking => "breaking" }
 }
 
 pub fn Kind.parse(word: str) -> Option<Kind> {
     if word == "fix" { .Some(.Fix) } else if word == "feature" { .Some(.Feature) } else if word == "breaking" { .Some(.Breaking) } else { .None }
+}
+
+pub fn Kind.section(k: Kind) -> str {
+    match k { .Quiet => "", .Fix => "Fixes", .Feature => "Features", .Breaking => "Breaking changes" }
+}
+
+pub fn Entry.word(e: Entry) -> str { if e.custom is .Some(c) { c.name.clone() } else { e.kind.word() } }
+
+pub fn Item.word(i: Item) -> str { if i.custom is .Some(c) { c.name.clone() } else { i.kind.word() } }
+
+pub fn Item.section(i: Item) -> str { if i.custom is .Some(c) { c.section.clone() } else { i.kind.section() } }
+
+/// The entry that a note gets for `word`, which names a built-in or a custom type of change.
+pub fn entry_of(package: str, word: str, types: Vec<Custom>) -> Option<Entry> {
+    if Kind.parse(word) is .Some(kind) { return .Some(Entry { package: package.clone(), kind }) }
+    for c in types { if c.name == word { return .Some(Entry { package: package.clone(), kind: c.kind, custom: Option.Some(c.clone()) }) } }
+    .None
+}
+
+pub fn type_names(types: Vec<Custom>) -> str {
+    let names: Vec<str> = ["fix", "feature", "breaking"]
+    for c in types { names.push(c.name.clone()) }
+    std.text.join(names, ", ")
 }
 
 priv fn unquote(s: str) -> str {
@@ -21,15 +48,15 @@ priv fn unquote(s: str) -> str {
     if t.len() >= 2 && (t.byte(0) == '"' || t.byte(0) == '\'') && t.byte(t.len() - 1) == t.byte(0) { t[1..t.len() - 1].clone() } else { t }
 }
 
-priv fn parse_entry(file: str, line: str) -> Entry fails { Fail } {
+priv fn parse_entry(file: str, line: str, types: Vec<Custom>) -> Entry fails { Fail } {
     let at = line.rsplit_once(":") ?? std.text.Pair { before: "", after: "" }
-    if Kind.parse(at.after.trim()) is .Some(kind) { return Entry { package: unquote(at.before), kind } }
-    fail Fail { msg: "$file: `$line` should look like `package: fix`, `feature` or `breaking`" }
+    if entry_of(unquote(at.before), at.after.trim(), types) is .Some(entry) { return entry }
+    fail Fail { msg: "$file: `$line` should look like `package: fix`, with one of: ${type_names(types)}" }
 }
 
 @derive(Copy) priv enum Part { Start, Header, Text }
 
-pub fn parse_note(file: str, raw: str) -> Note fails { Fail } {
+pub fn parse_note(file: str, raw: str, types: Vec<Custom>) -> Note fails { Fail } {
     let part: Part = .Start
     let entries: Vec<Entry> = []
     let text = ""
@@ -37,7 +64,7 @@ pub fn parse_note(file: str, raw: str) -> Note fails { Fail } {
         match part {
             .Text => text.push("$line\n"),
             .Start => if line.trim() == "---" { part = .Header } else if line.trim() != "" { break },
-            .Header => if line.trim() == "---" { part = .Text } else if line.trim() != "" { entries.push(parse_entry(file, line)?) },
+            .Header => if line.trim() == "---" { part = .Text } else if line.trim() != "" { entries.push(parse_entry(file, line, types)?) },
         }
     }
     if !(part is .Text) || entries.is_empty() { fail Fail { msg: "$file: expected a line like `package: fix` between two --- lines" } }
@@ -49,7 +76,7 @@ pub fn format_note(entries: [Entry], text: str) -> str {
     let out = "---\n"
     for e in entries {
         let name = if e.package.starts_with("@") { "\"${e.package}\"" } else { e.package.clone() }
-        out.push("$name: ${e.kind.word()}\n")
+        out.push("$name: ${e.word()}\n")
     }
     "$out---\n\n$text\n"
 }
@@ -57,7 +84,7 @@ pub fn format_note(entries: [Entry], text: str) -> str {
 pub fn items_for(package: str, notes: [Note]) -> Vec<Item> {
     let out: Vec<Item> = []
     for n in notes {
-        for e in n.entries { if e.package == package { out.push(Item { kind: e.kind, text: n.text.clone(), link: n.link.clone() }) } }
+        for e in n.entries { if e.package == package { out.push(Item { kind: e.kind, text: n.text.clone(), link: n.link.clone(), custom: e.custom.clone() }) } }
     }
     out
 }

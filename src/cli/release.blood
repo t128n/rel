@@ -10,6 +10,7 @@ priv fn show(releases: [Release], retry: bool) needs { std.sys.Stdio } {
         let from = if retry || r.version == r.package.version { "" } else { "${r.package.version} -> " }
         say("${r.package.name}  $from${r.version}  (tag ${r.tag})")
         for i in r.items { say(item_line(i)) }
+        if !retry && !r.items.is_empty() { for c in r.package.prepare { say("  prepare   $c") } }
         if !retry { for c in r.package.build { say("  build     $c") } }
         for f in r.package.artifacts { say("  artifact  $f") }
         for c in r.package.publish { say("  publish   $c") }
@@ -24,11 +25,8 @@ priv fn decided(consent: Consent) -> bool needs { std.sys.Stdio } fails { Fail }
         .Ask => {},
     }
     if !std.sys.Stdio.is_tty(0) { fail Fail { msg: "add --yes to release without a prompt" } }
-    print("release? [y/N] ")?
-    let answer = std.bytes.Bytes.new()
-    let _ = std.sys.Stdio.read_in(mut answer) ?? 0
-    let said = answer.to_str() ?? ""
-    if said.trim() != "y" && said.trim() != "yes" { fail Fail { msg: "stopped; nothing changed" } }
+    let said = ask("release? [y/N]")
+    if said != "y" && said != "yes" { fail Fail { msg: "stopped; nothing changed" } }
     true
 }
 
@@ -64,7 +62,7 @@ priv fn release_tags(w: Workspace, releases: Vec<Release>, refs: Map<str, str>, 
         let tag = releases[i].tag.clone()
         try {
             let _ = run(w.base, ["git", "fetch", "origin", "refs/tags/$tag"])?
-            let _ = ship(w.base, ref_sha(refs, "refs/tags/$tag"), [releases[i].clone()], .Tagged)?
+            let _ = ship(w, ref_sha(refs, "refs/tags/$tag"), [releases[i].clone()], .Tagged)?
         } catch { Fail { msg } => {
             if i + 1 == releases.len() { fail Fail { msg } }
             fail Fail { msg: "$msg. rel didn't get to the rest, so then run `rel release ${std.text.join(tags(releases[i + 1..]), " ")}`" }
@@ -89,7 +87,7 @@ priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, cons
     if !merged.is_empty() {
         show(merged, false)
         if !decided(consent)? { return }
-        let _ = ship(w.base, head, merged, .Prepared)?
+        let _ = ship(w, head, merged, .Prepared)?
         if !pending.is_empty() { say("there are newer notes too; run `rel release` again for those") }
         return
     }
@@ -98,7 +96,7 @@ priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, cons
     check_tags(w.base, pending, refs)?
     show(pending, false)
     if !decided(consent)? { return }
-    let sha = ship(w.base, head, pending, .Pending { notes: w.notes.clone(), branch, repository: linked.repository.clone() })?
+    let sha = ship(w, head, pending, .Pending { notes: w.notes.clone(), branch, repository: linked.repository.clone() })?
     try {
         let _ = run(w.base, ["git", "fetch", "origin"])?
         let _ = run(w.base, ["git", "merge", "--ff-only", sha])?

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json, os, subprocess, sys
+sys.stdout.reconfigure(newline="\n")
 db = os.environ["FAKE_DB"]
 state = json.load(open(db)) if os.path.exists(db) else {"releases": [], "pulls": [], "npm": []}
 a = sys.argv[1:]
@@ -16,18 +17,19 @@ def answer(x):
     if r.returncode: die(r.stderr)
     sys.stdout.write(r.stdout)
 if a[:2] == ["auth", "token"]: sys.exit(a[a.index("--hostname") + 1] not in os.environ.get("HOSTS", "").split())
-if "HOST_LOG" in os.environ: open(os.environ["HOST_LOG"], "a").write(os.environ.get("GH_HOST", "") + " " + os.environ.get("GH_REPO", "") + "\n")
+if "HOST_LOG" in os.environ: open(os.environ["HOST_LOG"], "a", newline="\n").write(os.environ.get("GH_HOST", "") + " " + os.environ.get("GH_REPO", "") + "\n")
 if a[:2] == ["release", "create"]:
     tag, rest, files, opt = a[2], a[3:], [], {}
     while rest:
         w = rest.pop(0)
         if w in ("--title", "--notes-file"): opt[w] = rest.pop(0)
         elif w == "--prerelease": opt[w] = True
+        elif w in ("--latest=true", "--latest=false"): opt["latest"] = w.endswith("true")
         elif w.startswith("--"): die("unknown flag " + w)
         else: files.append(w)
     tags = subprocess.run(["git", "ls-remote", "origin", "refs/tags/" + tag], capture_output=True, text=True).stdout
     if not tags: die("the tag must exist first")
-    state["releases"].append(dict(id=len(state["releases"]) + 1, tag_name=tag, draft=False, prerelease="--prerelease" in opt, name=opt["--title"], body=open(opt["--notes-file"]).read(),
+    state["releases"].append(dict(id=len(state["releases"]) + 1, tag_name=tag, draft=False, prerelease="--prerelease" in opt, latest=opt.get("latest"), name=opt["--title"], body=open(opt["--notes-file"]).read(),
                                   assets={os.path.basename(f): open(f).read() for f in files})); save()
 elif a[0] == "api":
     path = next(x for x in a if x.startswith("repos/")); method = a[a.index("--method") + 1] if "--method" in a else "GET"
@@ -35,7 +37,8 @@ elif a[0] == "api":
     elif path.endswith("/releases"): answer(state["releases"])
     elif "/pulls?" in path:
         assert "state=open" in path and "head=me:rel/release" in path and "base=" in path, path
-        answer([p for p in state["pulls"] if p["open"]])
+        head = path.split("head=me:", 1)[1].split("&")[0]
+        answer([p for p in state["pulls"] if p["open"] and p["head"] == head])
     elif method == "POST":
         state["pulls"].append(dict(fields(), number=len(state["pulls"]) + 1, open=True, html_url="https://example.test/pull")); save(); answer(state["pulls"][-1])
     elif method == "PATCH":
