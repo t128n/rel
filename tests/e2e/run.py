@@ -1,11 +1,18 @@
-import concurrent.futures, json, os, pty, shutil, signal, subprocess, sys, tempfile, time, traceback
+import concurrent.futures, io, json, os, shutil, subprocess, sys, tempfile, time, traceback
 
-REL = os.path.abspath(sys.argv[1])
+WINDOWS = os.name == "nt"
+if WINDOWS: import winpty  # pip install pywinpty
+else: import fcntl, pty, termios
+def forward(path): return path.replace("\\", "/") if WINDOWS else path
+def folder(**a): return forward(tempfile.mkdtemp(**a))
+def open(path, mode="r"): return io.open(path, mode, **({} if "b" in mode else {"newline": "", "encoding": "utf-8"}))
+REL = forward(os.path.abspath(sys.argv[1]))
 BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin")
+FILE = "file:///" if WINDOWS else "file://"
 cases = []
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TMP = tempfile.mkdtemp()
-OFFICIAL = tempfile.mkdtemp(dir=TMP)
+TMP = folder()
+OFFICIAL = folder(dir=TMP)
 def official(*a): return subprocess.run(["git", "-C", OFFICIAL, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True, text=True).stdout.strip()
 shutil.copytree(ROOT + "/recipes", OFFICIAL + "/recipes")
 official("init", "-q", "-b", "main"); official("add", "-A"); official("commit", "-qm", "recipes"); official("tag", "v0.1.0"); official("tag", "rel@0.2.0")
@@ -16,11 +23,11 @@ BUILD = "build: mkdir -p dist && echo $REL_VERSION > dist/$REL_PACKAGE.txt\narti
 
 class Repo:
     def __init__(s, config=CONFIG, extra=BUILD, version="1.0.0"):
-        s.t = tempfile.mkdtemp(dir=TMP)
+        s.t = folder(dir=TMP)
         s.remote, s.w, s.tmp = s.t + "/remote.git", s.t + "/work", s.t + "/tmp"
         os.mkdir(s.tmp)
-        s.env = {**os.environ, "PATH": BIN + ":" + os.environ["PATH"], "FAKE_DB": s.t + "/db.json", "TMPDIR": s.tmp,
-                 "GIT_CONFIG_GLOBAL": "/dev/null",
+        s.env = {**os.environ, "PATH": BIN + os.pathsep + os.environ["PATH"], "FAKE_DB": s.t + "/db.json", "TMPDIR": s.tmp, "TEMP": s.tmp, "TMP": s.tmp,
+                 "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
                  "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{OFFICIAL}.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/t128n/rel", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", s.remote], check=True)
         subprocess.run(["git", "init", "-q", "-b", "main", s.w], check=True)
@@ -63,6 +70,41 @@ class Repo:
         d = s.outside()
         for p in d["pulls"]: p["open"] = p["open"] and p["head"] != branch
         json.dump(d, open(s.env["FAKE_DB"], "w"))
+
+
+class Terminal:
+    """Runs rel in a terminal, where Ctrl+C and the answers to questions are key presses."""
+    def __init__(s, r, *a, env={}):
+        s.shown, env = "", {**r.env, **env}
+        if WINDOWS: s.p = winpty.PtyProcess.spawn([REL, *a], cwd=r.w, env=env); s.more = lambda: s.p.read()
+        else:
+            s.fd, theirs = pty.openpty(); s.p = subprocess.Popen([REL, *a], cwd=r.w, env=env, stdin=theirs, stdout=theirs, stderr=theirs, preexec_fn=lambda: (os.setsid(), fcntl.ioctl(0, termios.TIOCSCTTY, 0))); os.close(theirs)
+            s.more = s.read
+
+    def read(s):
+        data = os.read(s.fd, 4096)
+        if not data: raise EOFError
+        return data.decode()
+
+    def press(s, keys): s.p.write(keys) if WINDOWS else os.write(s.fd, keys.encode())
+
+    def until(s, text):
+        while text not in s.shown: s.shown += s.more()
+
+    def close(s):
+        """The exit code and everything that rel printed."""
+        try:
+            while True: s.shown += s.more()
+        except (EOFError, OSError): pass
+        if not WINDOWS: os.close(s.fd)
+        code = s.p.wait(); return code, s.shown.replace("\r\n", "\n")
+
+
+def interrupted(r, started, env):
+    """Presses Ctrl+C in a release as soon as the file `started` exists."""
+    t = Terminal(r, "release", "--yes", env=env)
+    while not os.path.exists(started): time.sleep(0.02)
+    t.press("\x03"); return t.close()
 
 
 def case(f):
@@ -116,7 +158,7 @@ def notes_link_to_their_pull_request_and_the_last_release():
     r.rel("ci"); body = r.outside()["pulls"][0]["body"]
     assert f"- Fix the login ([#3]({url}/pull/3))\n- Fix logout ([#4]({url}/pull/4))\n" in body and f"- Fix menu ([{sha[:7]}]({url}/commit/{sha}))" in body, body
     assert f"| api | 1.0.0 | [1.0.1]({url}/compare/api@1.0.0...{sha}) |\n| web | 1.0.0 | 1.0.1 |" in body, body
-    shallow = r.t + "/shallow"; subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + r.remote, shallow], check=True, env=r.env)
+    shallow = r.t + "/shallow"; subprocess.run(["git", "clone", "-q", "--depth", "1", FILE + r.remote, shallow], check=True, env=r.env)
     subprocess.run(["git", "-C", shallow, "remote", "set-url", "origin", url], check=True, env=r.env)
     said = subprocess.run([REL, "ci"], cwd=shallow, env=r.env, capture_output=True, text=True); assert said.returncode == 0 and "fetch-depth: 0" in said.stderr, said
     assert "/pull/" not in r.outside()["pulls"][0]["body"]
@@ -399,10 +441,8 @@ def a_recipe_that_is_not_committed_stops_the_release_before_the_tag():
 def an_interrupted_build_leaves_nothing_behind():
     for build in ("touch $STARTED; while :; do sleep 0.1; done", 'trap "exit 0" INT; touch $STARTED; while :; do sleep 0.1; done'):
         r = Repo(extra=f"build: '{build}'\n"); r.rel("add", "-p", "api", "Fix login"); r.push(); before = r.state(); started = r.t + "/started"
-        p = subprocess.Popen([REL, "release", "--yes"], cwd=r.w, env={**r.env, "STARTED": started}, stderr=subprocess.PIPE, text=True, start_new_session=True)
-        while not os.path.exists(started): time.sleep(0.02)
-        os.killpg(p.pid, signal.SIGINT); said = p.communicate(timeout=8)[1]
-        assert p.returncode == 1 and "nothing was tagged or published" in said and r.state() == before, said
+        code, said = interrupted(r, started, {"STARTED": started})
+        assert code == 1 and "nothing was tagged or published" in said and r.state() == before, said
         assert os.listdir(r.tmp) == [] and len(r.git("worktree", "list").splitlines()) == 1
 
 
@@ -472,10 +512,8 @@ def the_version_and_the_help_go_to_standard_output():
 def an_interrupted_push_runs_no_recipe():
     r = Repo(config="publish: go\n"); r.write(".rel/recipes/go.sh", 'touch "$OUT"\n'); r.rel("add", "-p", "api", "Fix login"); r.push(); started, out = r.t + "/started", r.t + "/out"
     hook = r.remote + "/hooks/post-receive"; open(hook, "w").write(f"#!/bin/sh\ntouch {started}; sleep 1\n"); os.chmod(hook, 0o755)
-    p = subprocess.Popen([REL, "release", "--yes"], cwd=r.w, env={**r.env, "OUT": out}, stderr=subprocess.PIPE, text=True, start_new_session=True)
-    while not os.path.exists(started): time.sleep(0.02)
-    os.killpg(p.pid, signal.SIGINT); said = p.communicate(timeout=8)[1]
-    assert p.returncode == 1 and "`rel release api@1.0.1`" in said and "api@1.0.1" in r.refs() and not os.path.exists(out), said
+    code, said = interrupted(r, started, {"OUT": out})
+    assert code == 1 and "`rel release api@1.0.1`" in said and "api@1.0.1" in r.refs() and not os.path.exists(out), said
 
 
 @case
@@ -505,7 +543,7 @@ def a_release_branch_that_cannot_be_removed_does_not_fail_ci():
 @case
 def a_shallow_clone_removes_the_release_branch_too():
     r = Repo(); r.rel("add", "-p", "api", "Fix login"); r.push(); r.rel("ci"); r.git("rm", "-q", ".rel/api-fix-login.md"); r.push()
-    r.w = r.t + "/shallow"; subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + r.remote, r.w], check=True, env=r.env)
+    r.w = r.t + "/shallow"; subprocess.run(["git", "clone", "-q", "--depth", "1", FILE + r.remote, r.w], check=True, env=r.env)
     assert r.git("rev-parse", "--is-shallow-repository") == "true"; r.rel("ci"); assert "rel/release" not in r.refs()
 
 
@@ -516,6 +554,7 @@ def rel_add_finds_the_repository_from_hooks_and_odd_folders():
     open(hook, "w").write(f"#!/bin/sh\ncd api && {REL} add hooked\n"); os.chmod(hook, 0o755); open(tree + "/y", "w").write("y")
     git = lambda *a: subprocess.run(["git", "-C", tree, *a], check=True, capture_output=True, text=True, env=r.env).stdout
     git("add", "y"); git("commit", "-qm", "y"); assert git("show", "--format=", "--name-only").split() == [".rel/api-hooked.md", "y"] and git("status", "--porcelain") == ""
+    if WINDOWS: return  # A folder name can't end with a space there.
     r = Repo(); odd = r.t + "/trail "; os.rename(r.w, odd); r.w = odd; r.rel("add", "-p", "api", "x"); assert "api-x.md" in os.listdir(odd + "/.rel")
 
 
@@ -613,10 +652,28 @@ def version_files_can_name_a_key():
 def a_note_can_come_from_standard_input_or_from_questions():
     r = Repo(); r.rel("add", "-p", "api", "-b", "-", text="Rename timeout\n\nUse `timeoutMs`.\n"); assert r.read(".rel/api-rename-timeout-use-timeoutms.md") == "---\napi: breaking\n---\n\nRename timeout\n\nUse `timeoutMs`.\n", os.listdir(r.w + "/.rel")
     assert "say what changed" in r.rel("add", "-p", "api", "-", ok=False)
-    ours, theirs = pty.openpty(); p = subprocess.Popen([REL, "add"], cwd=r.w, env=r.env, stdin=theirs, stderr=subprocess.PIPE, text=True); os.close(theirs)
-    for question, answer in (("which packages", "api, web"), ("what type", "feature"), ("what changed", "Add search")):
-        assert question in p.stderr.readline(); os.write(ours, (answer + "\n").encode())
-    said = p.communicate(timeout=8)[1]; os.close(ours); assert p.returncode == 0 and r.read(".rel/api-add-search.md") == "---\napi: feature\nweb: feature\n---\n\nAdd search\n", said
+    t = Terminal(r, "add")
+    for question, answer in (("which packages", "api, web"), ("what type", "feature"), ("what changed", "Add search")): t.until(question); t.press(answer + "\r")
+    code, said = t.close(); assert code == 0 and r.read(".rel/api-add-search.md") == "---\napi: feature\nweb: feature\n---\n\nAdd search\n", said
+
+
+
+@case
+def line_ends_from_git_reach_neither_a_build_nor_a_recipe():
+    r = Repo(config="publish: [show, stop]\n", extra="build: mkdir -p dist && cp package.json dist/\nartifacts: dist/*\n")
+    r.write(".rel/recipes/show.sh", 'set -eu\ncat "$REL_ARTIFACTS"/* "$REL_NOTES" > "$OUT"\n'); r.write(".rel/recipes/stop.sh", 'set -eu\nif [ "$FAIL" = stop ]; then exit 1; fi\n')
+    r.rel("add", "-p", "api", "Fix login"); r.push(); r.git("config", "core.autocrlf", "true"); r.git("rm", "-rq", "--cached", "."); r.git("reset", "-q", "--hard"); assert "\r\n" in r.read(".rel/recipes/show.sh")
+    out = {"OUT": r.t + "/out"}; r.rel("check"); r.rel("release", "--yes", ok=False, fail="stop", env=out); assert '"version": "1.0.1"' in open(out["OUT"]).read() and "\r" not in open(out["OUT"]).read()
+    r.git("pull", "-q"); os.remove(out["OUT"]); assert "released api@1.0.1" in r.rel("release", "api@1.0.1", "--yes", env=out) and "\r" not in open(out["OUT"]).read() and "\r\n" in r.read(".rel/recipes/show.sh")
+    r.rel("add", "-p", "api", "Fix logout"); r.push(); r.rel("prepare"); log = r.read("api/CHANGELOG.md"); assert "- Fix logout\r\n" in log and log.count("\n") == log.count("\r\n"), log
+
+
+@case
+def git_for_windows_brings_the_shell():
+    if not WINDOWS: return
+    r = Repo(config="publish: go\n"); r.write(".rel/recipes/go.sh", 'cat "$REL_ARTIFACTS"/* > "$OUT"\n'); r.rel("add", "-p", "api", "Fix login"); r.push(); git = subprocess.run(["git", "--exec-path"], check=True, capture_output=True, text=True).stdout.strip()
+    r.rel("release", "--yes", env={"PATH": git.rsplit("/", 3)[0] + "/cmd", "OUT": r.t + "/out"}); assert r.refs()["api@1.0.1"] and open(r.t + "/out").read() == "1.0.1\n"
+    r.rel("add", "-p", "web\\", "Fix menu"); assert "web-fix-menu.md" in os.listdir(r.w + "/.rel")
 
 
 def attempt(f):
@@ -625,7 +682,7 @@ def attempt(f):
 
 
 with concurrent.futures.ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool: results = list(pool.map(attempt, cases))
-shutil.rmtree(TMP)
+shutil.rmtree(TMP, ignore_errors=WINDOWS)  # git makes read-only files
 for f, error in zip(cases, results): print("FAIL" if error else "ok  ", f.__name__.replace("_", " ")); error and print(error)
 print(results.count(None), "passed")
 sys.exit(any(results))

@@ -11,8 +11,27 @@ priv fn execute(cmd: std.sys.Command, program: str) -> std.sys.Output needs { st
     try { std.sys.Process.run_status(cmd)? } catch { _ => fail Fail { msg: "couldn't run `$program`; is it installed?" } }
 }
 
-pub fn run(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process } fails { Fail } {
-    let out = execute(command(cwd, argv), argv[0])?
+/// This process's environment with `vars` on top. A `NAME=value` sets a variable and a plain `NAME` removes it.
+priv fn environment(vars: Vec<str>) -> Vec<str> needs { std.sys.Env } {
+    let out: Vec<str> = []
+    for (name, value) in std.sys.Env.vars() {
+        if !vars.any(|v| v == name || v.starts_with("$name=")) { out.push("$name=$value") }
+    }
+    for v in vars { if v.contains("=") { out.push(v.clone()) } }
+    out
+}
+
+pub fn run(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process } fails { Fail } { output(command(cwd, argv), argv)? }
+
+/// Like `run`, with changes to the environment.
+pub fn run_with(cwd: str, vars: Vec<str>, argv: Vec<str>) -> str needs { std.sys.Env, std.sys.Process } fails { Fail } {
+    let cmd = command(cwd, argv)
+    cmd.env = Option.Some(environment(vars))
+    output(cmd, argv)?
+}
+
+priv fn output(cmd: std.sys.Command, argv: Vec<str>) -> str needs { std.sys.Process } fails { Fail } {
+    let out = execute(cmd, argv[0])?
     if !(out.status is .Code(0)) {
         let what = if argv.len() > 1 { "${argv[0]} ${argv[1]}" } else { argv[0].clone() }
         fail Fail { msg: "`$what` failed: ${out.stderr.trim()}" }
@@ -20,14 +39,33 @@ pub fn run(cwd: str, argv: Vec<str>) -> str needs { std.sys.Process } fails { Fa
     out.stdout.trim().clone()
 }
 
-pub fn run_shown(cwd: str, vars: Vec<str>, argv: Vec<str>) -> bool needs { std.sys.Process } fails { Fail } {
-    let all: Vec<str> = ["env"]
-    for v in vars { all.push(v.clone()) }
-    for a in argv { all.push(a.clone()) }
-    let cmd = command(cwd, all)
+/// The `sh` that runs recipes and commands. Git for Windows has one, but doesn't put it on the PATH.
+pub fn shell() -> str needs { std.sys.Fs, std.sys.Process } {
+    if std.path.host_flavor() is .Windows {
+        let git = parent(parent(parent(run(".", ["git", "--exec-path"]) ?? "") ?? "") ?? "") ?? ""
+        for file in ["bin/sh.exe", "usr/bin/sh.exe"] { if git != "" && exists("$git/$file") { return "$git/$file" } }
+    }
+    "sh"
+}
+
+/// Runs `sh` with `args` and shows what it prints.
+pub fn run_sh(cwd: str, vars: Vec<str>, args: Vec<str>) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let words: Vec<str> = [shell()]
+    for a in args { words.push(a.clone()) }
+    let cmd = command(cwd, words)
+    cmd.env = Option.Some(environment(vars))
     cmd.stdout = .Inherit
     cmd.stderr = .Inherit
-    execute(cmd, "env")?.status is .Code(0)
+    if std.path.host_flavor() is .Windows && std.sys.Stdio.is_tty(0) { run_at_terminal(cmd)? is .Code(0) } else { execute(cmd, "sh")?.status is .Code(0) }
+}
+
+/// Gives the command the terminal's input. Without it, the `sh` of Git for Windows doesn't notice Ctrl+C.
+priv fn run_at_terminal(cmd: std.sys.Command) -> std.sys.Exit needs { std.sys.Process } fails { Fail } {
+    let options = std.sys.SpawnOptions { stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: false }
+    try {
+        let child = std.sys.spawn_io(cmd, options)?
+        std.sys.IoChild.close_exit(move child)?
+    } catch { _ => fail Fail { msg: "couldn't run `sh`; is Git for Windows installed?" } }
 }
 
 pub fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(line) }
@@ -46,7 +84,7 @@ pub fn read_input() -> str needs { std.sys.Stdio } fails { Fail } {
         let more = try { std.sys.Stdio.read_in(mut all)? } catch { e => fail io_fail(e) }
         if more == 0 { break }
     }
-    try { all.to_str()? } catch { _ => fail Fail { msg: "the text on standard input is not UTF-8" } }
+    try { all.to_str()?.replace("\r\n", "\n") } catch { _ => fail Fail { msg: "the text on standard input is not UTF-8" } }
 }
 
 pub fn print(text: str) needs { std.sys.Stdio } fails { Fail } {

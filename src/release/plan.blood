@@ -63,8 +63,8 @@ priv fn edit_version(mut edits: Vec<Edit>, base: str, p: Package, entry: str, to
     let parts = entry.rsplit_once("#") ?? std.text.Pair { before: entry.clone(), after: "" }
     let file = parts.before.clone()
     let key = parts.after.clone()
-    let path = std.path.normalize(at(base, p.dir, file))
-    let shown = std.path.normalize(at("", p.dir, file))
+    let path = normalize(at(base, p.dir, file))
+    let shown = normalize(at("", p.dir, file))
     let text = read(path)?
     let done = false
     for e in edits {
@@ -107,7 +107,7 @@ pub fn prepare(base: str, releases: [Release], notes: [Note], repository: Option
         let left: Vec<Entry> = []
         for e in n.entries { if !names.contains(e.package) { left.push(e.clone()) } }
         if left.len() == n.entries.len() { continue }
-        let path = std.path.join(base, n.file)
+        let path = join(base, n.file)
         paths.push(path.clone())
         if left.is_empty() { remove(path)? }
         else { write(path, format_note(left, n.text))? }

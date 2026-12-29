@@ -10,7 +10,7 @@ priv fn set_label(text: str, label: Option<str>) -> str {
     keep_line_ends(text, out)
 }
 
-pub fn pre(label: Option<str>, packages: Vec<str>) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+pub fn pre(label: Option<str>, packages: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let repo = open_repo(".")?
     let shared = load_config(repo.root)?
     let found: Vec<Package> = []

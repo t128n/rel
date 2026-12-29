@@ -48,17 +48,17 @@ pub fn pr_body(releases: [Release], repository: Option<str>, base: str, head: st
     out
 }
 
-priv fn prepare_pr(c: Checkout, w: Workspace, request: Request, recipe: str, base: str, head: str) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+priv fn prepare_pr(c: Checkout, w: Workspace, request: Request, recipe: str, base: str, head: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let releases = request.releases.clone()
     let script = recipe_path(c.src, c.temp, recipe)?
     let changed = prepare_checkout(c.src, releases, w.notes, w.repository)?
     let message = if request.branch == PR_BRANCH { title(releases) } else { "${title(releases)}\n\n$SEPARATE" }
     let made = commit(c.src, changed, message)?
     let _ = run(c.root, ["git", "push", "origin", "+$made:refs/heads/${request.branch}"])?
-    let body = std.path.join(c.temp, "body.md")
+    let body = join(c.temp, "body.md")
     write(body, pr_body(releases, w.repository, base, head))?
     let vars: Vec<str> = ["REL_BRANCH=${request.branch}", "REL_BASE=$base", "REL_TITLE=${title(releases)}", "REL_BODY=$body"]
-    if !run_shown(c.src, vars, ["sh", script])? { fail Fail { msg: "`$recipe` couldn't open the release PR" } }
+    if !run_sh(c.src, vars, [script])? { fail Fail { msg: "`$recipe` couldn't open the release PR" } }
 }
 
 priv fn withdraw_pr(w: Workspace, branch: str, sha: str, head: str) needs { std.sys.Process, std.sys.Stdio } {

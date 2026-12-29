@@ -1,7 +1,7 @@
 namespace rel
 
 /// Everything that would stop the next release and that shows without a build or the network.
-pub fn find_problems(base: str) -> Scan needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+pub fn find_problems(base: str) -> Scan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
     let found = scan(base)?
     if !found.problems.is_empty() { return found }
     let w = found.w.clone()

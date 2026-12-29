@@ -74,7 +74,7 @@ To share a recipe between repositories, commit it to one of them, tag it, and us
 
 ### Publish recipes
 
-`rel` runs the script with `sh` in the package folder, at the tagged commit, after the build. Build commands get the same variables, but `rel` fills the `REL_ARTIFACTS` folder only after the build.
+`rel` runs the script with `sh` in the package folder, at the tagged commit, after the build. On Windows, that is the `sh` from Git for Windows. Build commands get the same variables, but `rel` fills the `REL_ARTIFACTS` folder only after the build.
 
 | Variable | Example or meaning |
 |---|---|
