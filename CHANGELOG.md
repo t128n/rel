@@ -1,6 +1,27 @@
 # rel
 
-<!-- rel 0.2.1 -->
+<!-- rel 0.3.0 -->
+## 0.3.0
+
+### Features
+
+- Write notes with several lines through `rel add -`, or run `rel add` without a text and answer its questions. ([#17](https://github.com/t128n/rel/pull/17))
+- Add your own types of changes, such as `performance` or `chore`, with `types` in `.rel/config.yml` and `rel add -t`. A type can have its own heading in the changelog, and it can wait for another change instead of causing a release. ([#17](https://github.com/t128n/rel/pull/17))
+- Print a changelog entry with `rel changelog`. ([#17](https://github.com/t128n/rel/pull/17))
+- Check pull requests with `rel check`. It finds notes, settings, version files, and recipes that would stop the next release, and needs no network. ([#17](https://github.com/t128n/rel/pull/17))
+- Read the plan from a script with `rel --json`, and the plan of any commit, branch, or tag with `--rev`. ([#17](https://github.com/t128n/rel/pull/17))
+- Keep the "Latest" label on GitHub for the main package. Set `latest` in `.rel/config.yml` to choose it.
+
+  This needs `github.sh` from `0.3.0`. In a repository with several packages, none at the top, and no `latest`, no release gets the label. ([#17](https://github.com/t128n/rel/pull/17))
+- Run `rel` on Linux with ARM64. ([#17](https://github.com/t128n/rel/pull/17))
+- Update lockfiles and other generated files in a release. Commands in `prepare` run after the version changes, and what they change becomes part of the release commit or pull request. ([#17](https://github.com/t128n/rel/pull/17))
+- Update versions and changelogs without a release with `rel prepare`, for workflows where you commit them yourself. ([#17](https://github.com/t128n/rel/pull/17))
+- Open one release pull request for each package with `pr-mode: separate`. ([#17](https://github.com/t128n/rel/pull/17))
+- Pick one of several versions in a JSON, YAML, or TOML file, such as `pyproject.toml#project.version` in `version-files`. ([#17](https://github.com/t128n/rel/pull/17))
+- Run `rel` on Windows with x86-64. Build commands and recipes run in the `sh` that comes with Git for Windows. ([#17](https://github.com/t128n/rel/pull/17))
+
+[Compare with 0.2.1](https://github.com/t128n/rel/compare/rel@0.2.1...rel@0.3.0)
+
 ## 0.2.1
 
 ### Fixes
