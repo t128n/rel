@@ -1,5 +1,5 @@
 name: rel
-version: 0.2.1
+version: 0.3.0
 version-files: [package.blood, src/cli/main.blood]
 build: tools/build.sh
 artifacts: dist/*
