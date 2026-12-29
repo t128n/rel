@@ -1,0 +1,81 @@
+namespace e2e
+
+/// A repository whose packages, such as `web 2.0.0`, all keep their version in the file `versions`.
+priv fn sharing(text: str, packages: Vec<str>) -> Repo needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.test.Asserts } fails { Fail } {
+    let r = Repo.new(config: "")?
+    r.write("versions", text)?
+    let line = "add"
+    for p in packages {
+        let parts = p.split(" ")
+        r.write("${parts[0]}/.rel.yml", "version: ${parts[1]}\nversion-files: ../versions\n")?
+        line.push(" -p ${parts[0]}")
+    }
+    r.rel("$line 'Fix login'")?
+    r.push()?
+    r
+}
+
+test "packages can share a version file" {
+    provide { std.sys.Host } {
+        let r = sharing("api=1.0.0 # rel-version\nweb=2.0.0 # rel-version\n", ["api 1.0.0", "web 2.0.0"])?
+        r.rel("release --yes")?
+        assert r.read("versions")? == "api=1.0.1 # rel-version\nweb=2.0.1 # rel-version\n"
+        let r = sharing("both=1.0.0 # rel-version\n", ["api 1.0.0", "web 1.0.0"])?
+        r.rel("release --yes")?
+        assert r.read("versions")? == "both=1.0.1 # rel-version\n"
+    }
+}
+
+test "a shared version file that would become unclear stops the release" {
+    provide { std.sys.Host } {
+        let r = sharing("api=1.0.0 # rel-version\nweb=1.0.1 # rel-version\n", ["api 1.0.0", "web 1.0.1"])?
+        let before = r.state()?
+        has(r.refused("release --yes")?, "one after the other")
+        assert r.state()? == before
+    }
+}
+
+test "a version file named twice is refused" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "")?
+        r.write("api/.rel.yml", "version: 1.0.0\nversion-files: [package.json, ./package.json]\n")?
+        r.rel("add -p api x")?
+        r.push()?
+        has(r.refused("release --yes")?, "more than once")
+    }
+}
+
+test "three packages can share a version file" {
+    provide { std.sys.Host } {
+        let r = sharing(
+            "api=1.0.0 # rel-version\nmid=2.0.0 # rel-version\nweb=1.0.0 # rel-version\n",
+            ["api 1.0.0", "mid 2.0.0", "web 1.0.0"],
+        )?
+        r.rel("add -f -p web 'Add retries'")?
+        r.push()?
+        let before = r.state()?
+        has(r.refused("release --yes")?, "would move to 1.0.1 and 1.1.0")
+        assert r.state()? == before
+        r.git("rm -q .rel/web-add-retries.md")?
+        r.push()?
+        r.rel("release --yes")?
+        assert r.read("versions")? == "api=1.0.1 # rel-version\nmid=2.0.1 # rel-version\nweb=1.0.1 # rel-version\n"
+    }
+}
+
+test "version files can name a key" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: "")?
+        r.write("api/.rel.yml", "version: 1.0.0\nversion-files: ['app.json#a.version', 'app.json#b.version', 'chart.yaml#appVersion', 'p.toml#project.version']\n")?
+        r.write("api/app.json", "{\"a\": {\"version\": \"1.0.0\"}, \"b\": {\"version\": \"1.0.0\"}, \"c\": {\"version\": \"1.0.0\"}}\n")?
+        r.write("api/chart.yaml", "version: 1.0.0\nappVersion: 1.0.0 # x\n")?
+        r.write("api/p.toml", "[project]\nversion = \"1.0.0\"\n[tool]\nversion = \"1.0.0\"\n")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.rel("check")?
+        r.rel("release --yes")?
+        assert r.read("api/app.json")? == "{\"a\": {\"version\": \"1.0.1\"}, \"b\": {\"version\": \"1.0.1\"}, \"c\": {\"version\": \"1.0.0\"}}\n"
+        assert r.read("api/chart.yaml")? == "version: 1.0.0\nappVersion: 1.0.1 # x\n"
+        assert r.read("api/p.toml")? == "[project]\nversion = \"1.0.1\"\n[tool]\nversion = \"1.0.0\"\n"
+    }
+}

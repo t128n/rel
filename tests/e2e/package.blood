@@ -1,0 +1,9 @@
+/// The end-to-end tests of rel. `run.sh` builds the programs and runs the tests.
+Package {
+    name: "e2e"
+    src: "."
+    toolchain: "0.0.23"
+    caps: [.Env, .Fs, .Process, .Stdio]
+    ffi: Ffi {}
+    deps: [Dep { name: "pty", source: .Blood, allow_ffi: true }]
+}

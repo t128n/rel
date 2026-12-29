@@ -1,0 +1,69 @@
+namespace e2e
+
+/// rel in a terminal, where Ctrl+C and the answers to questions are key presses.
+pub linear struct Terminal { priv pty: pty.Pty, priv shown: std.bytes.Bytes }
+
+pub fn Terminal.open(r: Repo, line: str, env: Vec<str>) -> Terminal needs { pty.PtySys, std.sys.Env } fails { Fail } {
+    let vars = [split_entry(v) for v in overlay(r.env, env)]
+    // In a narrow terminal, Windows would break the lines that the tests look for.
+    let options = pty.SpawnOptions { cwd: r.work.clone(), env: .Clear(vars), size: pty.WinSize.new(50, 1000) }
+    let p = try { pty.Pty.spawn(setting("E2E_REL")?, words(line), options)? } catch {
+        std.sys.IoError { kind, .. } => fail Fail { msg: "can't open a terminal: ${kind.message()}" },
+        Fail { msg } => fail Fail { msg },
+    }
+    Terminal { pty: move p, shown: std.bytes.Bytes.new() }
+}
+
+priv fn split_entry(entry: str) -> (str, str) {
+    // Windows has variables such as `=C:`.
+    let name = if entry.starts_with("=") { "=${entry.split("=")[1]}" } else { entry.split("=")[0].clone() }
+    let value = entry[name.len() + 1..entry.len()].clone()
+    (name, value)
+}
+
+pub fn Terminal.press(mut t: Terminal, keys: str) needs { pty.PtySys, std.os.Libc } {
+    // rel may have ended already.
+    let _ = try t.pty.write_all(keys)
+}
+
+/// Waits for `ms` milliseconds or until rel ends, and says if it ended.
+pub fn Terminal.watch(mut t: Terminal, ms: u64) -> bool needs { pty.PtySys, std.os.Libc } {
+    let end = std.perf.now_ns() + ms * 1000000
+    while std.perf.now_ns() < end {
+        let more = try { t.pty.read_within(mut t.shown, std.time.millis(20))? } catch {
+            std.sys.IoError { kind: std.sys.IoKind.TimedOut, .. } => 1,
+            std.sys.IoError { .. } => 0,
+        }
+        if more == 0 { return true }
+    }
+    false
+}
+
+pub fn Terminal.text(t: Terminal) -> str { std.text.from_utf8_lossy(t.shown.view_of()).replace("\r", "") }
+
+/// Answers a question once rel asks it.
+pub fn Terminal.answer(mut t: Terminal, question: str, answer: str) needs { pty.PtySys, std.os.Libc } {
+    while !t.text().contains(question) { if t.watch(20) { return } }
+    t.press("$answer\r")
+}
+
+/// Waits for rel to end and returns its exit code and what it printed.
+pub fn Terminal.close(move t: Terminal) -> (u32, str) needs { pty.PtySys, std.os.Libc } {
+    while !t.watch(1000) {}
+    let said = t.text()
+    let Terminal { pty: p, shown: _ } = move t
+    (pty.Pty.close(move p).code() ?? 255, said)
+}
+
+/// Presses Ctrl+C in `rel release` once the file `started` exists. Returns what `close` does.
+pub fn interrupt(r: Repo, started: str, env: Vec<str>) -> (u32, str) needs { pty.PtySys, std.os.Libc, std.sys.Env, std.sys.Fs } fails { Fail } {
+    let t = Terminal.open(r, "release --yes", env)?
+    let ended = false
+    while !ended && !exists(started) { ended = t.watch(20) }
+    // `sh` misses a Ctrl+C that comes between two commands, so press again until rel ends.
+    while !ended {
+        t.press("\x03")
+        ended = t.watch(3000)
+    }
+    Terminal.close(move t)
+}

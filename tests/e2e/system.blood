@@ -1,0 +1,41 @@
+namespace e2e
+
+@derive(Show) pub struct Fail { msg: str }
+
+@derive(Show) pub struct Done { ok: bool, out: str, err: str }
+
+pub fn read(path: str) -> str needs { std.sys.Fs } fails { Fail } {
+    try { std.sys.Fs.read_text(path)? } catch { _ => fail Fail { msg: "can't read $path" } }
+}
+
+pub fn write(path: str, text: str) needs { std.sys.Fs } fails { Fail } {
+    make_dir(std.path.parent_in(.Posix, path) ?? ".")?
+    try { std.sys.write_text(path, text)? } catch { _ => fail Fail { msg: "can't write $path" } }
+}
+
+pub fn exists(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+pub fn make_dir(path: str) needs { std.sys.Fs } fails { Fail } {
+    try { std.sys.Fs.make_dir_all(path)? } catch { _ => fail Fail { msg: "can't make $path" } }
+}
+
+pub fn execute(argv: Vec<str>, cwd: str, env: Vec<str>, text: str = "") -> Done needs { std.sys.Process } fails { Fail } {
+    let cmd = std.sys.command(argv[0])
+    for i in 1..argv.len() { std.sys.arg(mut cmd, argv[i]) }
+    std.sys.in_dir(mut cmd, cwd)
+    cmd.env = Option.Some(env.clone())
+    let done = try {
+        if text == "" { std.sys.Process.run_status(cmd)? } else {
+            let child = std.sys.spawn_stdin(cmd)?
+            let _ = try std.sys.PipeChild.write_all(mut child, text)
+            std.sys.PipeChild.close(move child)?
+        }
+    } catch { e => fail Fail { msg: "can't run ${argv[0]}: ${e.kind.message()}" } }
+    Done { ok: done.status is .Code(0), out: done.stdout.clone(), err: done.stderr.clone() }
+}
+
+pub fn setting(name: str) -> str needs { std.sys.Env } fails { Fail } {
+    std.sys.Env.var(name) ?? fail Fail { msg: "$name isn't set; run the tests with tests/e2e/run.sh" }
+}
+
+pub fn print(text: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out(text) }

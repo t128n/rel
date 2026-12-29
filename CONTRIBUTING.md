@@ -4,7 +4,7 @@
 
 ## Build and test
 
-You need the Blood version that `package.blood` pins as `toolchain`, and Clang 16 or later. The end-to-end tests also need `git`, `jq`, `node`, and Python 3.
+You need the Blood version that `package.blood` pins as `toolchain`, and Clang 16 or later. The end-to-end tests also need `git`, `jq`, and `node`.
 
 ```sh
 blood pkg fetch
@@ -12,10 +12,16 @@ blood check
 blood lint
 blood test
 blood build rel.main --release -o ./rel
-python3 tests/e2e/run.py ./rel
+tests/e2e/run.sh ./rel
 ```
 
-The end-to-end tests replace `gh` and `npm` with the scripts in `tests/e2e/bin`. They never publish anything. On Windows, run these commands in Git Bash, build `./rel.exe`, set `PYTHONUTF8=1`, and install `pywinpty` with `pip`.
+The end-to-end tests replace `gh` and `npm` with small programs that only write to a file, so they never publish anything. They are a Blood package of their own, and `run.sh` passes its other arguments to `blood test`. To run one test, add a part of its name:
+
+```sh
+tests/e2e/run.sh ./rel -k "interrupted build"
+```
+
+On Windows, run these commands in Git Bash and build `./rel.exe`.
 
 ## Find your way around
 
@@ -35,7 +41,7 @@ The code follows the [Blood style guide](https://github.com/anomalyco/blood/blob
 - Put unit tests next to the code, as `version_tests.blood` for `version.blood`.
 - Write `let x = ...` without a type, unless the compiler asks for one.
 - Keep `src/model` free of files and processes, so that its tests need neither.
-- After you change `deps` in `package.blood`, run `blood pkg lock` and commit `package.lock`. The builds refuse a lock file that doesn't match.
+- After you change `deps` in a `package.blood`, run `blood pkg lock` next to it and commit `package.lock`. The builds refuse a lock file that doesn't match.
 - If `rel` needs a new kind of system access, add it to `caps` in `package.blood`.
 
 ## Change the website or the docs
