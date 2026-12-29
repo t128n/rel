@@ -1,6 +1,6 @@
 ---
 title: Install rel
-description: Download rel for Linux, macOS, or Windows.
+description: Install rel on Linux, macOS, or Windows, with mise or as a download.
 ---
 
 `rel` runs on:
@@ -10,6 +10,19 @@ description: Download rel for Linux, macOS, or Windows.
 - From version 0.3.0, Windows 10 or later on x86-64
 
 It needs `git`. On Windows, that is [Git for Windows](https://gitforwindows.org), which also brings the `sh` that runs your build commands and recipes. To publish to GitHub you also need the [GitHub CLI](https://cli.github.com), signed in.
+
+## Install it with mise
+
+If you use [mise](https://mise.jdx.dev), run this on any of these systems:
+
+```sh
+mise use -g github:t128n/rel
+rel --version
+```
+
+To add `rel` to the `mise.toml` of one project instead, run the command there without `-g`.
+
+By default, mise ignores a release until it is 24 hours old. To install a newer one, name its version, such as `github:t128n/rel@0.3.0`.
 
 ## Download it
 
@@ -50,7 +63,11 @@ Then add that folder to your `Path` and open a new terminal:
 
 ## Update it
 
-Run the same `gh release download` command with `--clobber`. On Linux and macOS, run `chmod +x` again too. The [changelog](https://github.com/t128n/rel/blob/main/CHANGELOG.md) says what changed.
+With mise, run `mise upgrade github:t128n/rel`.
+
+If you downloaded `rel`, run the same `gh release download` command with `--clobber`. On Linux and macOS, run `chmod +x` again too.
+
+The [changelog](https://github.com/t128n/rel/blob/main/CHANGELOG.md) says what changed.
 
 ## On another platform
 

@@ -17,7 +17,13 @@ Docs: [t128n.github.io/rel](https://t128n.github.io/rel/docs/)
 
 ## Install
 
-`rel` runs on Linux, macOS with Apple silicon, and Windows. On macOS, replace `rel-linux-x86_64` with `rel-macos-arm64`:
+`rel` runs on Linux, macOS with Apple silicon, and Windows. With [mise](https://mise.jdx.dev), the command is the same on all of them:
+
+```sh
+mise use -g github:t128n/rel
+```
+
+Or download it with the GitHub CLI. On macOS, replace `rel-linux-x86_64` with `rel-macos-arm64`:
 
 ```sh
 mkdir -p ~/.local/bin
