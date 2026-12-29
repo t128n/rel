@@ -1,4 +1,4 @@
-import concurrent.futures, io, json, os, shutil, subprocess, sys, tempfile, time, traceback
+import concurrent.futures, io, json, os, shutil, subprocess, sys, tempfile, threading, time, traceback
 
 WINDOWS = os.name == "nt"
 if WINDOWS: import winpty  # pip install pywinpty
@@ -92,11 +92,13 @@ class Terminal:
         while text not in s.shown: s.shown += s.more()
 
     def close(s):
+        if not WINDOWS: os.close(s.fd)
+
+    def finish(s):
         """The exit code and everything that rel printed."""
         try:
             while True: s.shown += s.more()
         except (EOFError, OSError): pass
-        if not WINDOWS: os.close(s.fd)
         code = s.p.wait(); return code, s.shown.replace("\r\n", "\n")
 
 
@@ -104,7 +106,16 @@ def interrupted(r, started, env):
     """Presses Ctrl+C in a release as soon as the file `started` exists."""
     t = Terminal(r, "release", "--yes", env=env)
     while not os.path.exists(started): time.sleep(0.02)
-    t.press("\x03"); return t.close()
+    # `sh` misses a Ctrl+C that comes between two commands, so press again until rel ends.
+    ended = threading.Event()
+    def presses():
+        while True:
+            try: t.press("\x03")
+            except (EOFError, OSError): return
+            if ended.wait(3): return
+    fingers = threading.Thread(target=presses); fingers.start()
+    try: return t.finish()
+    finally: ended.set(); fingers.join(); t.close()
 
 
 def case(f):
@@ -654,7 +665,7 @@ def a_note_can_come_from_standard_input_or_from_questions():
     assert "say what changed" in r.rel("add", "-p", "api", "-", ok=False)
     t = Terminal(r, "add")
     for question, answer in (("which packages", "api, web"), ("what type", "feature"), ("what changed", "Add search")): t.until(question); t.press(answer + "\r")
-    code, said = t.close(); assert code == 0 and r.read(".rel/api-add-search.md") == "---\napi: feature\nweb: feature\n---\n\nAdd search\n", said
+    code, said = t.finish(); t.close(); assert code == 0 and r.read(".rel/api-add-search.md") == "---\napi: feature\nweb: feature\n---\n\nAdd search\n", said
 
 
 
@@ -681,8 +692,9 @@ def attempt(f):
     except Exception: return traceback.format_exc()
 
 
-with concurrent.futures.ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool: results = list(pool.map(attempt, cases))
+with concurrent.futures.ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+    results = []
+    for f, error in zip(cases, pool.map(attempt, cases)): print("FAIL" if error else "ok  ", f.__name__.replace("_", " "), error or "", flush=True); results.append(error)
 shutil.rmtree(TMP, ignore_errors=WINDOWS)  # git makes read-only files
-for f, error in zip(cases, results): print("FAIL" if error else "ok  ", f.__name__.replace("_", " ")); error and print(error)
 print(results.count(None), "passed")
 sys.exit(any(results))
