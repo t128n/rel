@@ -33,6 +33,7 @@ On Windows, run these commands in Git Bash and build `./rel.exe`.
 | `recipes` | The official recipes, which other repositories use by package URL |
 | `tools` | The scripts that the `release` workflow uses |
 | `src/system` | Everything that reads files or runs programs |
+| `src/web` | What the demo on the website runs as WebAssembly |
 | `tests/e2e` | Tests that run the `rel` binary in real Git repositories |
 | `website` | The landing page and the docs |
 
@@ -46,7 +47,7 @@ The code follows the [Blood style guide](https://github.com/anomalyco/blood/blob
 
 ## Change the website or the docs
 
-The docs are the Markdown files in `website/src/content/docs/docs`. You need Node 22.12 or later:
+The docs are the Markdown files in `website/src/content/docs/docs`. You need Node 22.12 or later. The demo on the landing page runs `rel` itself as WebAssembly, so you also need Blood and `wasm-ld`, which comes with LLD:
 
 ```sh
 cd website
@@ -56,7 +57,8 @@ npm run dev
 
 - Link to another page by its file, such as `[Recipes](recipes.md#rules)`. The build turns it into the right address.
 - Run `npm run build` and `npm run check` before you push. The check finds broken links.
-- The version demo on the landing page repeats some of the code of `rel` in `website/src/lib/demo.mjs`. After you change how versions, notes, or changelogs work, compare the two with `node website/scripts/check-demo.mjs ./rel`.
+- `npm run dev` and `npm run build` first compile `src/web/demo.blood` to `website/src/lib/rel.wasm`. The demo gets its versions, file names, status, and changelogs from there.
+- `website/src/lib/demo.mjs` still writes what the commands print around that. After you change those messages, compare it with `node website/scripts/check-demo.mjs ./rel`.
 
 The brand is an editor's red pencil on a printed page:
 

@@ -71,6 +71,6 @@ The [changelog](https://github.com/t128n/rel/blob/main/CHANGELOG.md) says what c
 
 ## On another platform
 
-There are no other builds. You can [build `rel` from source](https://github.com/t128n/rel/blob/main/CONTRIBUTING.md#build-and-test), but the automated tests run on Linux and Windows only.
+There are no other builds. You can [build `rel` from source](https://github.com/t128n/rel/blob/main/CONTRIBUTING.md#build-and-test), but the end-to-end tests run on Linux and Windows only.
 
 Next, [make your first release](getting-started.md).

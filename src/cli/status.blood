@@ -16,30 +16,33 @@ priv fn json_str(s: str) -> str {
 
 priv fn json_list(items: Vec<str>) -> str { "[${std.text.join(items, ",")}]" }
 
+/// A package with its pending notes and, if they cause one, its next release.
+pub struct Pending { package: Package, notes: Vec<Item>, next: Option<Release> }
+
 /// One line of JSON. `next` is null when nothing causes a release.
-priv fn as_json(w: Workspace) -> str needs { std.sys.Process } fails { Fail } {
+priv fn as_json(rows: [Pending]) -> str {
     let packages: Vec<str> = []
-    for p in w.packages {
-        let next = if next_release(p, w)? is .Some(r) { "{\"version\":${json_str(r.version)},\"tag\":${json_str(r.tag)}}" } else { "null" }
+    for row in rows {
+        let p = row.package.clone()
+        let next = if row.next is .Some(r) { "{\"version\":${json_str(r.version)},\"tag\":${json_str(r.tag)}}" } else { "null" }
         let pre = if p.prerelease is .Some(label) { json_str(label) } else { "null" }
         let notes: Vec<str> = []
-        for i in items_for(p.name, w.notes) { notes.push("{\"type\":${json_str(i.word())},\"text\":${json_str(i.text)}}") }
+        for i in row.notes { notes.push("{\"type\":${json_str(i.word())},\"text\":${json_str(i.text)}}") }
         packages.push("{\"name\":${json_str(p.name)},\"path\":${json_str(if p.dir == "" { "." } else { p.dir })},\"version\":${json_str(p.version)},\"prerelease\":$pre,\"next\":$next,\"notes\":${json_list(notes)}}")
     }
     "{\"packages\":${json_list(packages)}}\n"
 }
 
-priv fn as_text(w: Workspace) -> str needs { std.sys.Process } fails { Fail } {
-    if w.packages.is_empty() { fail Fail { msg: "no packages yet; start with `rel add \"What changed\"`" } }
+pub fn status_text(rows: [Pending]) -> str {
     let width = 0
-    for p in w.packages { width = std.num.max(width, std.text.char_count(p.name)) }
+    for row in rows { width = std.num.max(width, std.text.char_count(row.package.name)) }
     let out = ""
     let pending = false
-    for p in w.packages {
-        out.push("${pad(p.name, width)}  ${p.version}")
-        if p.prerelease is .Some(label) { out.push(" ($label)") }
-        let items = items_for(p.name, w.notes)
-        if next_release(p, w)? is .Some(r) {
+    for row in rows {
+        out.push("${pad(row.package.name, width)}  ${row.package.version}")
+        if row.package.prerelease is .Some(label) { out.push(" ($label)") }
+        let items = row.notes.clone()
+        if row.next is .Some(r) {
             pending = true
             out.push(" -> ${r.version}")
             items = r.items.clone()
@@ -53,7 +56,10 @@ priv fn as_text(w: Workspace) -> str needs { std.sys.Process } fails { Fail } {
 
 priv fn shown(base: str, json: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let w = load_workspace(base)?
-    if json { as_json(w)? } else { as_text(w)? }
+    if !json && w.packages.is_empty() { fail Fail { msg: "no packages yet; start with `rel add \"What changed\"`" } }
+    let rows: Vec<Pending> = []
+    for p in w.packages { rows.push(Pending { package: p.clone(), notes: items_for(p.name, w.notes), next: next_release(p, w)? }) }
+    if json { as_json(rows) } else { status_text(rows) }
 }
 
 pub fn status(json: bool, revision: Option<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {

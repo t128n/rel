@@ -38,4 +38,4 @@ release with `rel release`
 - `rel` is before version 1.0. A new minor version, such as `0.3.0`, can contain breaking changes.
 - Releasing a package doesn't release the packages that depend on it.
 - `rel` updates a lockfile only if you [tell it how](setup.md#update-a-lockfile).
-- The automated tests run on Linux and Windows, but not on macOS.
+- The end-to-end tests run on Linux and Windows, but not on macOS. There, only the unit tests run, before each release.

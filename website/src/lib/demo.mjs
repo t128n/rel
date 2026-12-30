@@ -1,16 +1,40 @@
-// The parts of rel that the landing page shows. scripts/check-demo.mjs compares them with the real program.
+// The demo on the landing page. The versions, the file names, the status and the changelog come from rel itself:
+// tools/build-wasm.sh compiles src/web/demo.blood to rel.wasm. scripts/check-demo.mjs compares the rest with the real program.
 
-export const PACKAGE = 'hello';
+const PACKAGE = 'hello';
 
 /** @typedef {'fix' | 'feature' | 'breaking'} Kind */
 /** @typedef {{ file: string, kind: Kind, text: string }} Note */
 /** @typedef {{ version: string, changelog: string, notes: Note[], terminal: string }} State */
+/** @typedef {{ next: string, status: string, changelog: string, slug: string }} Answer */
 
-const SECTIONS = /** @type {const} */ ([
-	['breaking', 'Breaking changes'],
-	['feature', 'Features'],
-	['fix', 'Fixes'],
-]);
+/** @type {any} */
+let rel;
+
+/** Starts rel from the bytes of rel.wasm. Call it once, before anything else here. @type {(bytes: BufferSource) => Promise<void>} */
+export async function load(bytes) {
+	rel = (await WebAssembly.instantiate(bytes)).instance.exports;
+	rel.__wasm_call_ctors?.();
+}
+
+/** Asks rel about a state and, with `text`, for the file name of a note. @type {(state: State, text?: string) => Answer} */
+function ask({ version, changelog, notes }, text = '') {
+	const input = new TextEncoder().encode(JSON.stringify({ version, changelog, notes, text }));
+	for (let room = 4096; ; ) {
+		const at = rel.blood_alloc(input.length + room, 16) >>> 0;
+		new Uint8Array(rel.memory.buffer).set(input, at);
+		const length = rel.rel_demo(at, input.length, at + input.length, room) >>> 0;
+		const answer = new TextDecoder().decode(new Uint8Array(rel.memory.buffer, at + input.length, Math.min(length, room)));
+		rel.blood_free(at, input.length + room);
+		if (length > room) {
+			room = length;
+			continue;
+		}
+		const { error, ...said } = JSON.parse(answer);
+		if (error) throw new Error(error);
+		return said;
+	}
+}
 
 /** @type {(version: string) => State} */
 export const start = (version) => ({
@@ -20,56 +44,16 @@ export const start = (version) => ({
 	terminal: '',
 });
 
-/** Before 1.0.0, a breaking change raises the middle number. @type {(state: State) => string | null} */
-export function nextVersion({ version, notes }) {
-	if (!notes.length) return null;
-	const kinds = notes.map((note) => note.kind);
-	const [major, minor, patch] = version.split('.').map(Number);
-	if (kinds.includes('breaking') && major > 0) return `${major + 1}.0.0`;
-	if (kinds.includes('breaking') || kinds.includes('feature')) return `${major}.${minor + 1}.0`;
-	return `${major}.${minor}.${patch + 1}`;
-}
+/** @type {(state: State) => string | null} */
+export const nextVersion = (state) => ask(state).next || null;
 
-/** @type {(text: string) => string} */
-function slug(text) {
-	let out = '';
-	let gap = false;
-	for (const byte of new TextEncoder().encode(text)) {
-		if (out.length >= 40) break;
-		const letter = String.fromCharCode(byte).toLowerCase();
-		if (byte < 128 && /[a-z0-9]/.test(letter)) {
-			if (gap && out) out += '-';
-			gap = false;
-			out += letter;
-		} else gap = true;
-	}
-	return out || 'change';
-}
+/** The changelog after the next release. @type {(state: State) => string} */
+export const nextChangelog = (state) => ask(state).changelog;
 
 /** @type {(text: string) => string} */
 function quote(text) {
 	const quoted = /["$`\\!]/.test(text) ? `'${text.replaceAll("'", `'\\''`)}'` : `"${text}"`;
 	return text.startsWith('-') ? `-- ${quoted}` : quoted;
-}
-
-/** What `rel` prints. @type {(state: State) => string} */
-export function status(state) {
-	const next = nextVersion(state);
-	if (!next) return `${PACKAGE}  ${state.version}\n`;
-	const items = state.notes.map((note) => `  ${note.kind.padEnd(8)}  ${note.text}\n`).join('');
-	return `${PACKAGE}  ${state.version} -> ${next}\n${items}\nrelease with \`rel release\`\n`;
-}
-
-/** The changelog after the next release. @type {(state: State) => string} */
-export function nextChangelog(state) {
-	const next = nextVersion(state);
-	if (!next) return state.changelog;
-	const [title, ...older] = state.changelog.replace(/<!-- rel .* -->\n/, '').split(/(?=^## )/m);
-	const sections = SECTIONS.map(([kind, heading]) => {
-		const items = state.notes.filter((note) => note.kind === kind);
-		return items.length ? `### ${heading}\n\n${items.map((note) => `- ${note.text}\n`).join('')}\n` : '';
-	});
-	return `${title}<!-- rel ${next} -->\n## ${next}\n\n${sections.join('')}${older.join('')}`;
 }
 
 /** @type {(state: State, kind: Kind, input: string) => State} */
@@ -78,23 +62,23 @@ export function add(state, kind, input) {
 	const flag = { fix: '', feature: '-f ', breaking: '-b ' }[kind];
 	const command = `$ rel add ${flag}${quote(text)}\n`;
 	if (!text) return { ...state, terminal: `${command}rel: say what changed: rel add "Fix the login"\n` };
-	const base = slug(`${PACKAGE} ${text}`);
+	const base = ask(state, text).slug;
 	let file = `${base}.md`;
 	for (let n = 2; state.notes.some((note) => note.file === file); n++) file = `${base}-${n}.md`;
 	const notes = [...state.notes, { file, kind, text }].sort((a, b) => (a.file < b.file ? -1 : 1));
 	const next = { ...state, notes };
-	return { ...next, terminal: `${command}noted a ${kind} for ${PACKAGE} in .rel/${file}\n$ rel\n${status(next)}` };
+	return { ...next, terminal: `${command}noted a ${kind} for ${PACKAGE} in .rel/${file}\n$ rel\n${ask(next).status}` };
 }
 
 /** @type {(state: State) => State} */
 export function release(state) {
-	const version = nextVersion(state);
+	const { next: version, status, changelog } = ask(state);
 	if (!version) return { ...state, terminal: '$ rel release --yes\nrel: nothing to release; add a note with `rel add`\n' };
 	const tag = `${PACKAGE}@${version}`;
-	const [plan, ...items] = status(state).split('\n').slice(0, -3);
+	const [plan, ...items] = status.split('\n').slice(0, -3);
 	return {
 		version,
-		changelog: nextChangelog(state),
+		changelog,
 		notes: [],
 		terminal: [
 			'$ git commit -qm "Describe the changes"',
