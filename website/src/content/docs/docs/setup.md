@@ -14,7 +14,7 @@ cd api
 rel add "Fix the login"
 ```
 
-`rel` creates `api/.rel.yml`. It takes the starting version from the newest matching tag, such as `api@1.2.0`. For a package at the top of the repository, it also reads tags like `v1.2.0`. Without a matching tag it starts from `0.0.0`. If that is wrong, edit `version` in `.rel.yml` before you commit.
+`rel` creates `api/.rel.yml`. It takes the starting version from the newest matching tag, such as `api@1.2.0`. For a package at the top of the repository without such a tag, it also reads tags like `v1.2.0`, and then sets `tag: v` so that new tags keep that form. Without a matching tag it starts from `0.0.0`. If that is wrong, edit `version` in `.rel.yml` before you commit.
 
 ## Keep other files on the same version
 

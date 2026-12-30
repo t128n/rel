@@ -95,10 +95,10 @@ pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sy
     let merged: Vec<Release> = []
     let unfinished: Vec<Release> = []
     for p in w.packages {
-        match stage(w, p, refs)? {
+        match stage(w.base, p, refs)? {
             .Untracked => {},
-            .Prepared => merged.push(release_at(p, p.version, p.tag(p.version))),
-            .Tagged { tag, commit } => if commit == head && !local { unfinished.push(release_at(p, p.version, tag)) },
+            .Prepared => merged.push(release_at(p, p.version)),
+            .Tagged { commit } => if commit == head && !local { unfinished.push(release_at(p, p.version)) },
         }
     }
     if !merged.is_empty() {

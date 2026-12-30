@@ -12,8 +12,7 @@ priv fn nearest(root: str, from: str) -> Option<str> needs { std.sys.Fs } {
 priv fn starting_version(root: str, prefix: str) -> str needs { std.sys.Process } {
     for tag in (run(root, ["git", "tag", "--list", "$prefix*", "--sort=-v:refname"]) ?? "").lines() {
         let v = tag[prefix.len()..].clone()
-        let parsed = semver.Version.parse(v) ?? semver.Version.new(0, 0, 0)
-        if !parsed.is_prerelease() && parsed.to_str() == v { return v }
+        if is_version(v) && prerelease_label(v) == "" { return v }
     }
     "0.0.0"
 }
@@ -45,8 +44,10 @@ priv fn first_settings(root: str, dir: str) -> str needs { std.sys.Process } {
     let name = leaf(if dir == "" { root } else { dir })
     let version = starting_version(root, "$name@")
     if dir != "" { return "version: $version\n" }
-    if version == "0.0.0" { version = starting_version(root, "v") }
-    "name: ${if is_plain(name) { name.clone() } else { std.text.fmt_quoted(name) }}\nversion: $version\n"
+    let named = "name: ${if is_plain(name) { name.clone() } else { std.text.fmt_quoted(name) }}\n"
+    if version != "0.0.0" { return "${named}version: $version\n" }
+    version = starting_version(root, "v")
+    if version == "0.0.0" { "${named}version: $version\n" } else { "${named}version: $version\ntag: v\n" }
 }
 
 /// Asks which packages a note is about, unless the folder or the command already says it.

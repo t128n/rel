@@ -25,11 +25,9 @@ priv fn package_at(c: Checkout, r: Release) -> Option<Package> needs { std.sys.F
     let path = at(c.src, r.package.dir, ".rel.yml")
     if exists(path) {
         let same = parse_package(r.package.dir, read(path)?, load_config(c.src)?)?
-        if same.prefixes().any(|x| "$x${r.version}" == r.tag) { return .Some(same) }
+        if same.tag(r.version) == r.tag { return .Some(same) }
     }
-    let packages = load_workspace(c.src)?.packages
-    let exact = packages.find(|p| p.tag(r.version) == r.tag)
-    if exact.is_some() { exact } else { packages.find(|p| p.prefixes().any(|x| "$x${r.version}" == r.tag)) }
+    load_workspace(c.src)?.packages.find(|p| p.tag(r.version) == r.tag)
 }
 
 priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs, std.sys.Process } fails { Fail } {
@@ -98,12 +96,8 @@ priv fn is_latest(w: Workspace, r: Release, refs: Map<str, str>) -> bool {
     let main = if w.config.latest is .Some(name) { r.package.name == name } else { r.package.dir == "" || w.packages.len() == 1 }
     if !main { return false }
     for ref in refs.keys() {
-        for prefix in r.package.prefixes() {
-            let start = "refs/tags/$prefix"
-            if !ref.starts_with(start) { continue }
-            let version = ref[start.len()..].clone()
-            if is_version(version) && prerelease_label(version) == "" && is_newer(version, r.version) { return false }
-        }
+        let version = r.package.version_in(ref.strip_prefix("refs/tags/") ?? "") ?? { continue }
+        if prerelease_label(version) == "" && is_newer(version, r.version) { return false }
     }
     true
 }

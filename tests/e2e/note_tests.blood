@@ -7,12 +7,12 @@ test "the first note makes the package" {
         r.push()?
         r.git("tag v0.4.1")?
         r.rel("add -f Start")?
-        assert r.read(".rel.yml")? == "name: work\nversion: 0.4.1\n"
+        assert r.read(".rel.yml")? == "name: work\nversion: 0.4.1\ntag: v\n"
         has(r.rel("")?, "0.4.1 -> 0.5.0")
         r.push()?
         has(r.rel("release --dry-run")?, "only makes the tag")
         r.rel("release --yes")?
-        assert r.has_ref("work@0.5.0")?
+        assert r.has_ref("v0.5.0")? && !r.has_ref("work@0.5.0")?
     }
 }
 
@@ -110,19 +110,6 @@ test "packages that contradict each other are refused" {
         r.git("add -A")?
         r.git("update-index --split-index")?
         assert r.rel("")? == "api  1.0.0\nzoë  1.0.0\n"
-    }
-}
-
-test "two packages cannot share old v tags" {
-    provide { std.sys.Host } {
-        let r = Repo.new(config: "publish: []\n")?
-        r.write(".rel.yml", "name: top\nversion: 1.0.0\n")?
-        r.write("api/.rel.yml", "version: 1.0.0\ntag: v\n")?
-        r.write("CHANGELOG.md", "<!-- rel 1.0.0 -->\n## 1.0.0\n\nx\n")?
-        r.push()?
-        r.git("tag v1.0.0")?
-        r.git("push -q --tags")?
-        has(r.refused("ci")?, "set `tag: top@`")
     }
 }
 

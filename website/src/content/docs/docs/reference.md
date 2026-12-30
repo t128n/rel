@@ -82,7 +82,9 @@ Notes with `bump: none` don't cause a release. They wait until another note does
 
 Every tag is the package name, `@`, and the version, such as `api@1.3.0` or `api@1.3.0-beta.0`. This is the same for a package at the top of the repository.
 
-If such a package already has tags like `v1.2.0`, `rel` still counts those versions as released. New releases get the new form. Some tools, such as Go modules, need `v1.2.0`. For those, set `tag: v`.
+Some tools, such as Go modules, need tags like `v1.2.0`. For those, set `tag: v`. `rel add` sets it for you when it makes the first `.rel.yml` in a repository whose tags have that form.
+
+`rel` only counts a version as released if its tag has the form that `tag` names.
 
 ## Files
 

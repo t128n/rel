@@ -13,13 +13,16 @@ test "a misspelled setting is refused" {
     assert refused
 }
 
-test "every tag is the name and the version, and old v tags still count" {
+test "every tag is the name and the version, unless `tag` says otherwise" {
     let p = parse_package("", "name: test\nversion: 0.0.3\n", Config {})?
     assert p.tag("0.0.4-beta.0") == "test@0.0.4-beta.0"
+    assert p.version_in("test@0.0.4-beta.0") == Option.Some("0.0.4-beta.0")
+    assert p.version_in("v0.0.3").is_none() && p.version_in("test@latest").is_none() && p.version_in("test@01.0.0").is_none()
     let refs: Map<str, str> = Map.new()
     refs.insert("refs/tags/v0.0.3", "abc")
-    assert p.released_tag("0.0.3", refs) == Option.Some("v0.0.3")
-    assert parse_package("test", "version: 0.0.3\n", Config {})?.released_tag("0.0.3", refs).is_none()
+    assert p.released_tag("0.0.3", refs).is_none()
+    let old = parse_package("", "name: test\nversion: 0.0.3\ntag: v\n", Config {})?
+    assert old.released_tag("0.0.3", refs) == Option.Some("v0.0.3") && old.version_in("v0.0.3") == Option.Some("0.0.3")
 }
 
 test "a prerelease name that npm or rel would misread is refused" {
@@ -45,7 +48,7 @@ test "every shared and own setting is read" {
     let shared = parse_config("build: make\nartifacts: dist/*\npr: open\nrepository: https://git.acme.com/me/x\n")?
     assert shared.pr == Option.Some("open") && shared.repository == Option.Some("https://git.acme.com/me/x")
     let p = parse_package("", "name: test\nversion: 1.0.0\ntag: v\nversion-files: [a, b]\n", shared)?
-    assert p.build == ["make"] && p.artifacts == ["dist/*"] && p.version_files == ["a", "b"] && p.tag("1.0.0") == "v1.0.0" && p.prefixes() == ["v"]
+    assert p.build == ["make"] && p.artifacts == ["dist/*"] && p.version_files == ["a", "b"] && p.tag("1.0.0") == "v1.0.0"
     let bad: u64 = 0
     for url in ["http://a.b/c", "https://a.b/c/", "https://a.b/c d", "https://a.b/c)"] { bad += try { let _ = parse_config("repository: \"$url\"\n")?; 0 } catch { Fail { .. } => 1 } }
     assert bad == 4
