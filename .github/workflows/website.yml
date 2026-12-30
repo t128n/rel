@@ -1,14 +1,17 @@
 name: website
 on:
   push:
-    branches: [main]
-    paths: [website/**, .github/workflows/website.yml]
+    paths: [website/**, src/**, package.blood, package.lock, tools/build-wasm.sh, .github/actions/blood/**, .github/workflows/website.yml]
+  pull_request:
+    paths: [website/**, src/**, package.blood, package.lock, tools/build-wasm.sh, .github/actions/blood/**, .github/workflows/website.yml]
   workflow_dispatch:
-concurrency: website
+concurrency: website-${{ github.ref }}
 permissions:
   contents: read
 jobs:
   build:
+    # A pull request from this repository already ran for its push.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -19,25 +22,33 @@ jobs:
         working-directory: website
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/blood
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: website/package-lock.json
       - id: pages
+        if: github.ref == 'refs/heads/main'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - run: npm ci
       - name: Build and check the links
-        run: npm run build && npm run check
+        # Only main knows its address. The other branches build for the address of the project page.
+        run: |
+          if [ "$PAGES" != success ]; then export BASE_PATH=/rel; fi
+          npm run build && npm run check
         env:
+          PAGES: ${{ steps.pages.outcome }}
           SITE: ${{ steps.pages.outputs.origin }}
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: website/dist
 
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
