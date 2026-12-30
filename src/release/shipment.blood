@@ -102,8 +102,8 @@ priv fn is_latest(w: Workspace, r: Release, refs: Map<str, str>) -> bool {
     true
 }
 
-pub fn ship(w: Workspace, commit: str, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
-    let refs = remote_refs(w.base)?
+/// `refs` are the refs on the remote, which decide whether a release is the latest.
+pub fn ship(w: Workspace, refs: Map<str, str>, commit: str, planned: Vec<Release>, start: Shipment) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     let releases = planned.clone()
     for i in 0..releases.len() {
         check_tag_name(w.base, releases[i].tag)?

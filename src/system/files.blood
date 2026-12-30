@@ -1,6 +1,7 @@
 namespace rel
 
-pub struct Fail { msg: str }
+/// `stderr` is what a program that failed printed there, for the callers that say it in their own words.
+pub struct Fail { msg: str, stderr: str = "" }
 
 priv fn io_fail(e: std.sys.IoError) -> Fail { Fail { msg: "${e.path}: ${e.kind.message()}" } }
 

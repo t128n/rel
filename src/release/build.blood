@@ -34,7 +34,7 @@ pub fn prepare_checkout(src: str, releases: [Release], notes: [Note], repository
     let commands = false
     for r in releases { if !r.package.prepare.is_empty() { commands = true } }
     if !commands { return changed }
-    for path in changed { let _ = run(src, ["git", "add", "--", path.clone()])? }
+    git_add(src, changed)?
     run_prepare(src, releases)?
     let _ = run(src, ["git", "add", "--all"])?
     []
@@ -48,9 +48,8 @@ priv fn collect_artifacts(cwd: str, patterns: Vec<str>, into: str) needs { std.s
   if [ -e \"$$1/$$(basename \"$$f\")\" ]; then echo \"two artifacts are named $$(basename \"$$f\")\" >&2; exit 1; fi
   cp \"$$f\" \"$$1/\" || exit 1
 done"
-    let sh = shell()
-    let _ = try { run(cwd, [sh.clone(), "-c", script, "sh", into.clone()])? } catch {
-        Fail { msg } => fail Fail { msg: "collecting artifacts: ${msg.replace("`$sh -c` failed: ", "")}" },
+    let _ = try { run(cwd, [shell(), "-c", script, "sh", into.clone()])? } catch {
+        Fail { stderr, .. } => fail Fail { msg: "collecting artifacts: $stderr" },
     }
 }
 

@@ -51,16 +51,12 @@ priv fn as_text(w: Workspace) -> str needs { std.sys.Process } fails { Fail } {
     out
 }
 
+priv fn shown(base: str, json: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let w = load_workspace(base)?
+    if json { as_json(w)? } else { as_text(w)? }
+}
+
 pub fn status(json: bool, revision: Option<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     let root = open_repo(".")?.root
-    let out = if revision is .Some(name) {
-        with_checkout(root, commit_of(root, name)?, |c, _| {
-            let w = load_workspace(c.src)?
-            if json { as_json(w)? } else { as_text(w)? }
-        })?
-    } else {
-        let w = load_workspace(root)?
-        if json { as_json(w)? } else { as_text(w)? }
-    }
-    print(out)?
+    print(if revision is .Some(name) { with_checkout(root, commit_of(root, name)?, |c, _| shown(c.src, json)?)? } else { shown(root, json)? })?
 }

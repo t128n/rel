@@ -14,7 +14,7 @@ priv fn fetch_recipe(temp: str, name: str, url: str, version: str, path: str) ->
     let _ = run(repo, ["git", "init", "-q", "--bare"])?
     let wanted = if is_commit(version) { version.clone() } else { "refs/tags/$version" }
     let _ = try { fetch(repo, url, wanted)? } catch {
-        Fail { msg } => if is_commit(version) || (fetch(repo, url, "refs/tags/${leaf(url)}@$version") ?? "failed") == "failed" { fail Fail { msg: "couldn't fetch the recipe $name: ${msg.replace("`git fetch` failed: ", "")}" } } else { "" },
+        Fail { stderr, .. } => if is_commit(version) || (fetch(repo, url, "refs/tags/${leaf(url)}@$version") ?? "failed") == "failed" { fail Fail { msg: "couldn't fetch the recipe $name: $stderr" } } else { "" },
     }
     let script = run(repo, ["git", "cat-file", "blob", "FETCH_HEAD:$path"]) ?? ""
     if script == "" { fail Fail { msg: "there's no recipe at $path in $url at $version" } }

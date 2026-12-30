@@ -36,7 +36,7 @@ pub struct Repo { root: str, prefix: str }
 pub fn open_repo(start: str) -> Repo needs { std.sys.Env, std.sys.Process } fails { Fail } {
     let argv: Vec<str> = ["git", "rev-parse", "--show-toplevel", "--show-prefix", "--is-inside-work-tree"]
     let out = try { run_with(start, ["GIT_DIR", "GIT_WORK_TREE"], argv)? } catch {
-        Fail { msg } => fail Fail { msg: if msg.contains("not a git repository") { "this isn't inside a git repository" } else { msg } },
+        Fail { msg, stderr } => fail Fail { msg: if stderr.contains("not a git repository") { "this isn't inside a git repository" } else { msg } },
     }
     let lines = std.text.split(out, "\n")
     Repo { root: lines[0].clone(), prefix: lines[1].clone() }
@@ -57,8 +57,15 @@ pub fn commit_of(root: str, revision: str) -> str needs { std.sys.Process } fail
     try { run(root, ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", "$revision^{commit}"])? } catch { _ => fail Fail { msg: "there's no commit, branch or tag called $revision" } }
 }
 
+pub fn git_add(cwd: str, paths: [str]) needs { std.sys.Process } fails { Fail } {
+    if paths.is_empty() { return }
+    let argv: Vec<str> = ["git", "add", "--"]
+    for path in paths { argv.push(path.clone()) }
+    let _ = run(cwd, argv)?
+}
+
 pub fn commit(src: str, changed: [str], message: str) -> str needs { std.sys.Process } fails { Fail } {
-    for path in changed { let _ = run(src, ["git", "add", "--", path.clone()])? }
+    git_add(src, changed)?
     let argv: Vec<str> = ["git"]
     if (run(src, ["git", "var", "GIT_COMMITTER_IDENT"]) ?? "") == "" || (run(src, ["git", "var", "GIT_AUTHOR_IDENT"]) ?? "") == "" {
         for a in ["-c", "user.name=rel", "-c", "user.email=rel@localhost"] { argv.push(a.clone()) }

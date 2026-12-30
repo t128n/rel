@@ -102,10 +102,10 @@ pub fn ci(w: Workspace) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sy
         }
     }
     if !merged.is_empty() {
-        let _ = ship(w, head, merged, .Prepared)?
+        let _ = ship(w, refs, head, merged, .Prepared)?
         refs = remote_refs(w.base)?
     }
-    if !unfinished.is_empty() { let _ = ship(w, head, unfinished, .Tagged)? }
+    if !unfinished.is_empty() { let _ = ship(w, refs, head, unfinished, .Tagged)? }
 
     if ref_sha(refs, "refs/heads/$branch") != head {
         say("$branch has moved on; its own run updates the release PR")

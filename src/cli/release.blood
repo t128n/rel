@@ -56,7 +56,7 @@ priv fn release_tags(w: Workspace, releases: Vec<Release>, refs: Map<str, str>, 
         let tag = releases[i].tag.clone()
         try {
             let _ = run(w.base, ["git", "fetch", "origin", "refs/tags/$tag"])?
-            let _ = ship(w, ref_sha(refs, "refs/tags/$tag"), [releases[i].clone()], .Tagged)?
+            let _ = ship(w, refs, ref_sha(refs, "refs/tags/$tag"), [releases[i].clone()], .Tagged)?
         } catch { Fail { msg } => {
             if i + 1 == releases.len() { fail Fail { msg } }
             fail Fail { msg: "$msg. rel didn't get to the rest, so then run `rel release ${std.text.join(tags(releases[i + 1..]), " ")}`" }
@@ -81,7 +81,7 @@ priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, cons
     if !merged.is_empty() {
         show(merged, false)
         if !decided(consent)? { return }
-        let _ = ship(w, head, merged, .Prepared)?
+        let _ = ship(w, refs, head, merged, .Prepared)?
         if !pending.is_empty() { say("there are newer notes too; run `rel release` again for those") }
         return
     }
@@ -90,7 +90,7 @@ priv fn release_packages(w: Workspace, only: Vec<str>, refs: Map<str, str>, cons
     check_tags(w.base, pending, refs)?
     show(pending, false)
     if !decided(consent)? { return }
-    let sha = ship(w, head, pending, .Pending { notes: w.notes.clone(), branch, repository: linked.repository.clone() })?
+    let sha = ship(w, refs, head, pending, .Pending { notes: w.notes.clone(), branch, repository: linked.repository.clone() })?
     try {
         let _ = run(w.base, ["git", "fetch", "origin"])?
         let _ = run(w.base, ["git", "merge", "--ff-only", sha])?
