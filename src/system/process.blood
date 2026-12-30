@@ -34,7 +34,7 @@ priv fn output(cmd: std.sys.Command, argv: Vec<str>) -> str needs { std.sys.Proc
     let out = execute(cmd, argv[0])?
     if !(out.status is .Code(0)) {
         let what = if argv.len() > 1 { "${argv[0]} ${argv[1]}" } else { argv[0].clone() }
-        fail Fail { msg: "`$what` failed: ${out.stderr.trim()}" }
+        fail Fail { msg: "`$what` failed: ${out.stderr.trim()}", stderr: out.stderr.trim().clone() }
     }
     out.stdout.trim().clone()
 }

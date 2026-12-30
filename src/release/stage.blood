@@ -3,21 +3,15 @@ namespace rel
 pub enum Stage {
     Untracked,
     Prepared,
-    Tagged { tag: str, commit: str },
+    Tagged { commit: str },
 }
 
-pub fn stage(w: Workspace, p: Package, refs: Map<str, str>) -> Stage needs { std.sys.Fs } fails { Fail } {
-    if prepared_version(read_changelog(w.base, p.dir)?) != p.version { return .Untracked }
-    let found = p.released_tag(p.version, refs)
-    if found is .Some(tag) {
-        for other in w.packages { if other.name != p.name && other.tag(other.version) == tag { fail Fail { msg: "$tag is the tag of ${other.name}, but it could also be an old tag of ${p.name}; set `tag: ${p.tag_prefix}` in ${at("", p.dir, ".rel.yml")}" } } }
-    }
-    match found {
-        .Some(tag) => Stage.Tagged { commit: ref_sha(refs, "refs/tags/$tag"), tag },
-        .None => Stage.Prepared,
-    }
+pub fn stage(base: str, p: Package, refs: Map<str, str>) -> Stage needs { std.sys.Fs } fails { Fail } {
+    if prepared_version(read_changelog(base, p.dir)?) != p.version { return .Untracked }
+    let commit = ref_sha(refs, "refs/tags/${p.tag(p.version)}")
+    if commit == "" { .Prepared } else { .Tagged { commit } }
 }
 
-pub fn release_at(p: Package, version: str, tag: str) -> Release {
-    Release { package: p.clone(), version: version.clone(), tag: tag.clone(), items: [] }
+pub fn release_at(p: Package, version: str) -> Release {
+    Release { package: p.clone(), version: version.clone(), tag: p.tag(version), items: [] }
 }

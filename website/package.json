@@ -6,7 +6,10 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "wasm": "sh ../tools/build-wasm.sh",
+    "predev": "npm run wasm",
     "dev": "astro dev",
+    "prebuild": "npm run wasm",
     "build": "astro build",
     "preview": "astro preview",
     "check": "node scripts/check-links.mjs"

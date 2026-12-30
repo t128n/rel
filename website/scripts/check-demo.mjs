@@ -1,11 +1,13 @@
 // Runs every command that the landing page can show with the real rel, and compares the output, version and changelog.
-// Usage: node scripts/check-demo.mjs PATH_TO_REL
+// Usage: tools/build-wasm.sh, then node scripts/check-demo.mjs PATH_TO_REL
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
-import { add, nextChangelog, release, start } from '../src/lib/demo.mjs';
+import { add, load, nextChangelog, release, start } from '../src/lib/demo.mjs';
+
+await load(readFileSync(new URL('../src/lib/rel.wasm', import.meta.url)));
 
 const rel = resolve(process.argv[2] ?? 'rel');
 const bin = mkdtempSync(join(tmpdir(), 'rel-demo-'));

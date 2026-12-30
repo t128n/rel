@@ -12,23 +12,23 @@ priv fn nearest(root: str, from: str) -> Option<str> needs { std.sys.Fs } {
 priv fn starting_version(root: str, prefix: str) -> str needs { std.sys.Process } {
     for tag in (run(root, ["git", "tag", "--list", "$prefix*", "--sort=-v:refname"]) ?? "").lines() {
         let v = tag[prefix.len()..].clone()
-        let parsed = semver.Version.parse(v) ?? semver.Version.new(0, 0, 0)
-        if !parsed.is_prerelease() && parsed.to_str() == v { return v }
+        if is_version(v) && prerelease_label(v) == "" { return v }
     }
     "0.0.0"
 }
 
-priv fn note_dirs(packages: Vec<str>, repo: Repo) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+/// The folders of the packages that `names` are, or of the package around the current folder. `known` are the packages so far.
+priv fn note_dirs(names: Vec<str>, repo: Repo, known: Vec<Package>) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
     let here = (repo.prefix.strip_suffix("/") ?? "").clone()
-    if packages.is_empty() {
+    if names.is_empty() {
         if nearest(repo.root, here) is .Some(dir) { return [dir] }
         if package_dirs(repo.root)?.is_empty() { return [here] }
         fail Fail { msg: "this folder isn't in a package; name one with -p" }
     }
     let dirs: Vec<str> = []
-    for word in packages {
+    for word in names {
         let dir = ""
-        if load_workspace(repo.root)?.packages.find(|p| p.name == word) is .Some(p) {
+        if known.find(|p| p.name == word) is .Some(p) {
             dir = p.dir.clone()
         } else {
             if !exists(join(word, ".")) { fail Fail { msg: "there's no package or folder called $word" } }
@@ -45,16 +45,17 @@ priv fn first_settings(root: str, dir: str) -> str needs { std.sys.Process } {
     let name = leaf(if dir == "" { root } else { dir })
     let version = starting_version(root, "$name@")
     if dir != "" { return "version: $version\n" }
-    if version == "0.0.0" { version = starting_version(root, "v") }
-    "name: ${if is_plain(name) { name.clone() } else { std.text.fmt_quoted(name) }}\nversion: $version\n"
+    let named = "name: ${if is_plain(name) { name.clone() } else { std.text.fmt_quoted(name) }}\n"
+    if version != "0.0.0" { return "${named}version: $version\n" }
+    version = starting_version(root, "v")
+    if version == "0.0.0" { "${named}version: $version\n" } else { "${named}version: $version\ntag: v\n" }
 }
 
 /// Asks which packages a note is about, unless the folder or the command already says it.
-priv fn ask_packages(repo: Repo) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+priv fn ask_packages(repo: Repo, known: Vec<Package>) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } {
     let here = (repo.prefix.strip_suffix("/") ?? "").clone()
-    if nearest(repo.root, here).is_some() || !std.sys.Stdio.is_tty(0) { return [] }
-    let names = load_workspace(repo.root)?.packages.map(|p| p.name.clone())
-    if names.is_empty() { return [] }
+    if known.is_empty() || nearest(repo.root, here).is_some() || !std.sys.Stdio.is_tty(0) { return [] }
+    let names = known.map(|p| p.name.clone())
     let answer = ask("which packages? ${std.text.join(names, ", ")}")
     let out: Vec<str> = []
     for word in std.text.split(answer.replace(",", " "), " ") { if word != "" { out.push(word.clone()) } }
@@ -64,9 +65,11 @@ priv fn ask_packages(repo: Repo) -> Vec<str> needs { std.sys.Fs, std.sys.Process
 pub fn add(given: str, word: Option<str>, named: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let repo = open_repo(".")?
     let root = repo.root.clone()
-    let types = load_config(root)?.types
+    let config = load_config(root)?
+    let types = config.types.clone()
+    let known = scan(root)?.w.packages
     let asks = given == "" && std.sys.Stdio.is_tty(0)
-    let packages = if named.is_empty() { ask_packages(repo)? } else { named.clone() }
+    let packages = if named.is_empty() { ask_packages(repo, known) } else { named.clone() }
     let kind = if word is .Some(w) { w.clone() } else { "fix" }
     if asks && word.is_none() {
         let answer = ask("what type of change? [fix] ${type_names(types)}")
@@ -78,16 +81,16 @@ pub fn add(given: str, word: Option<str>, named: Vec<str>) needs { std.sys.Env, 
     let staged: Vec<str> = []
     let entries: Vec<Entry> = []
     let made: Vec<(Package, str)> = []
-    for dir in note_dirs(packages, repo)? {
+    for dir in note_dirs(packages, repo, known)? {
         let path = at(root, dir, ".rel.yml")
-        let known = exists(path)
-        let raw = if known { read(path)? } else { first_settings(root, dir) }
-        let p = parse_package(dir, raw, load_config(root)?)?
-        let taken = entries.any(|e| e.package == p.name) || (!known && load_workspace(root)?.packages.any(|other| other.name == p.name))
+        let old = exists(path)
+        let raw = if old { read(path)? } else { first_settings(root, dir) }
+        let p = parse_package(dir, raw, config)?
+        let taken = entries.any(|e| e.package == p.name) || (!old && known.any(|other| other.name == p.name))
         if taken { fail Fail { msg: "there's another package called `${p.name}`; make ${at("", dir, ".rel.yml")} with its own `name` and `version` first" } }
         if entry_of(p.name, kind, types) is .Some(entry) { entries.push(entry) }
         staged.push(path)
-        if !known { made.push((p, raw)) }
+        if !old { made.push((p, raw)) }
     }
     for (p, raw) in made {
         write(at(root, p.dir, ".rel.yml"), raw)?
@@ -105,7 +108,7 @@ pub fn add(given: str, word: Option<str>, named: Vec<str>) needs { std.sys.Env, 
     let path = join(folder, name)
     write(path, format_note(entries, text))?
     staged.push(path)
-    for s in staged { let _ = run(root, ["git", "add", "--", s.clone()])? }
+    git_add(root, staged)?
     let about = entries.map(|e| e.package.clone())
     say("noted a $kind for ${std.text.join(about, ", ")} in .rel/$name")
 }

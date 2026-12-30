@@ -1,0 +1,42 @@
+namespace rel
+
+// The demo on the landing page, which runs this as WebAssembly: `tools/build-wasm.sh` builds it and
+// `website/src/lib/demo.mjs` calls it. It answers for one package called `hello`.
+
+@derive(std.Json) priv struct DemoNote { pub kind: str, pub text: str }
+
+/// `text` is the text of a note that needs a file name.
+@derive(std.Json) priv struct DemoState { pub version: str, pub changelog: str, pub notes: Vec<DemoNote> = [], pub text: str = "" }
+
+/// `next` is empty when nothing causes a release. `changelog` is the one after that release.
+@derive(std.Json) priv struct DemoAnswer { pub next: str, pub status: str, pub changelog: str, pub slug: str }
+
+priv fn demo(raw: str) -> str fails { Fail } {
+    let state = try { std.json.decode<DemoState>(raw)? } catch { std.json.Bad { .. } => fail Fail { msg: "the state isn't JSON" } }
+    let p = Package { dir: "", name: "hello", version: state.version.clone(), tag_prefix: "hello@", prerelease: .None, version_files: [], prepare: [], build: [], artifacts: [], publish: [] }
+    let items: Vec<Item> = []
+    for n in state.notes {
+        let .Some(entry) = entry_of(p.name, n.kind, []) else { fail Fail { msg: "there's no type of change called ${n.kind}" } }
+        items.push(Item { kind: entry.kind, text: n.text.clone() })
+    }
+    let next: Option<Release> = .None
+    if next_version(p.version, items, .None)? is .Some(version) {
+        next = .Some(Release { package: p.clone(), tag: p.tag(version), version, items: items.clone(), base: p.version.clone() })
+    }
+    let answer = DemoAnswer { next: "", status: "", changelog: state.changelog.clone(), slug: slug("${p.name} ${state.text}") }
+    if next is .Some(r) {
+        answer.next = r.version.clone()
+        answer.changelog = add_to_changelog(state.changelog, p.name, r.version, changes(r))
+    }
+    answer.status = status_text([Pending { package: p, notes: items, next }])
+    std.json.encode(answer)
+}
+
+@derive(std.Json) priv struct DemoError { pub error: str }
+
+/// Writes the answer to the state in `input` as JSON and returns its length, which can be more than fits in `out`.
+@export("rel_demo") pub fn rel_demo(input: [u8], mut out: [u8]) -> u32 {
+    let made = try { demo(std.text.from_utf8_lossy(input))? } catch { Fail { msg, .. } => std.json.encode(DemoError { error: msg }) }
+    for i in 0..std.num.min(made.len(), out.len()) { out[i] = made.byte(i) }
+    made.len().to_u32()
+}

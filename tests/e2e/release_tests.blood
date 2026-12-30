@@ -71,11 +71,11 @@ test "one package goes through beta and rc while the other stays stable" {
     }
 }
 
-test "a release with an old v tag is not released again" {
+test "a release with a v tag is not released again" {
     provide { std.sys.Host } {
         let r = Repo.new(config: "")?
         r.git("rm -rq api web")?
-        r.write(".rel.yml", "name: test\nversion: 0.1.0\n")?
+        r.write(".rel.yml", "name: test\nversion: 0.1.0\ntag: v\n")?
         r.write("CHANGELOG.md", "# test\n\n<!-- rel 0.1.0 -->\n## 0.1.0\n\n- x\n")?
         r.push()?
         r.git("tag v0.1.0")?
@@ -86,13 +86,12 @@ test "a release with an old v tag is not released again" {
         r.write("later", "x")?
         r.push()?
         r.rel("ci")?
-        assert !r.has_ref("test@0.1.0")?
         has(r.refused("release --yes")?, "nothing to release")
         r.rel("release v0.1.0 --yes")?
         r.rel("add 'Fix login'")?
         r.push()?
         r.rel("release --yes")?
-        assert r.has_ref("v0.1.0")? && r.has_ref("test@0.1.1")? && !r.has_ref("test@0.1.0")?
+        assert r.has_ref("v0.1.1")? && !r.has_ref("test@0.1.0")? && !r.has_ref("test@0.1.1")?
     }
 }
 

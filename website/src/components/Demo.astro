@@ -1,7 +1,9 @@
 ---
-import { add, nextVersion, start } from '../lib/demo.mjs';
+import { readFile } from 'node:fs/promises';
+import { add, load, nextVersion, start } from '../lib/demo.mjs';
 import { proof } from '../lib/proof.mjs';
 
+await load(await readFile('src/lib/rel.wasm'));
 const first = add(add(start('1.4.2'), 'fix', 'Fix a crash when you sign in with an expired session'), 'feature', 'Export a report as CSV');
 const kinds = [
 	{ kind: 'fix', name: 'Fix' },
@@ -29,8 +31,9 @@ const kinds = [
 </div>
 
 <script>
-	import { add, nextVersion, release, type Kind, type State } from '../lib/demo.mjs';
+	import { add, load, nextVersion, release, type Kind, type State } from '../lib/demo.mjs';
 	import { proof } from '../lib/proof.mjs';
+	import wasm from '../lib/rel.wasm?url';
 
 	const demo = document.querySelector<HTMLElement>('.demo')!;
 	const form = demo.querySelector('form')!;
@@ -40,6 +43,7 @@ const kinds = [
 	const calm = matchMedia('(prefers-reduced-motion: reduce)');
 	const first: State = JSON.parse(demo.dataset.state!);
 	let state = first;
+	const ready = fetch(wasm).then((response) => response.arrayBuffer()).then(load);
 
 	function show(next: State) {
 		state = next;
@@ -53,11 +57,15 @@ const kinds = [
 		if (!calm.matches) headline.animate({ clipPath: ['inset(-20% 100% -20% 0)', 'inset(-20% -10% -20% 0)'] }, { duration: 450, easing: 'ease-out' });
 	}
 
-	form.addEventListener('submit', (event) => {
+	form.addEventListener('submit', async (event) => {
 		event.preventDefault();
+		await ready;
 		show(add(state, new FormData(form).get('kind') as Kind, text.value));
 		text.value = '';
 	});
-	releaseButton.addEventListener('click', () => show(release(state)));
+	releaseButton.addEventListener('click', async () => {
+		await ready;
+		show(release(state));
+	});
 	form.addEventListener('reset', () => show(first));
 </script>

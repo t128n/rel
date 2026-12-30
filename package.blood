@@ -4,7 +4,7 @@ Package {
     entry: "rel.main"
     toolchain: "0.0.23"
     // Windows doesn't come with vcruntime140.dll, so it goes into rel.exe.
-    ffi: Ffi { windows: Link { libs: ["libvcruntime"] } }
+    ffi: Ffi { symbols: ["rel_demo"], windows: Link { libs: ["libvcruntime"] } }
     caps: [.Env, .Fs, .Process, .Stdio]
     deps: [
         Dep { name: "semver", source: .Blood }
