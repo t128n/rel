@@ -33,7 +33,7 @@ priv fn dispatch(c: Command) needs { std.sys.Fs, std.sys.Env, std.sys.Process, s
         .Release { targets, consent } => release(targets, consent)?,
         .Ci => ci(load_workspace(open_repo(".")?.root)?)?,
         .Help => print(HELP)?,
-        .Version => print("rel 0.4.0\n")?, // rel-version
+        .Version => print("rel 0.4.1\n")?, // rel-version
     }
 }
 
