@@ -1,6 +1,14 @@
 # rel
 
-<!-- rel 0.4.0 -->
+<!-- rel 0.4.1 -->
+## 0.4.1
+
+### Fixes
+
+- Commit as `github-actions[bot]` in GitHub Actions when Git has no identity. The author was `rel@localhost` before. ([#26](https://github.com/t128n/rel/pull/26))
+
+[Compare with 0.4.0](https://github.com/t128n/rel/compare/rel@0.4.0...rel@0.4.1)
+
 ## 0.4.0
 
 ### Breaking changes
