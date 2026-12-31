@@ -1,6 +1,22 @@
 # rel
 
-<!-- rel 0.3.0 -->
+<!-- rel 0.4.0 -->
+## 0.4.0
+
+### Breaking changes
+
+- Only count a tag as a release if it has the form that `tag` names. A package at the top of the repository no longer treats tags like `v1.2.0` as its own. `rel add` now sets it when it makes the first `.rel.yml` from `v` tags.
+
+  Upgrade: If the newest release of such a package has a `v` tag, first set `tag: v` in its `.rel.yml`. ([#23](https://github.com/t128n/rel/pull/23))
+
+### Features
+
+- Find packages that changed without a note with `rel check BASE`, such as `rel check origin/main` in a pull request. For a change that nobody notices, add a note of the new type `none`. ([#25](https://github.com/t128n/rel/pull/25))
+- Say how to upgrade with `rel add -b "TEXT" -u "TEXT"`. `rel check` now reports breaking notes that have no line starting with `Upgrade:`. ([#25](https://github.com/t128n/rel/pull/25))
+- Teach a coding agent to write notes with the skill `rel-notes`. ([#25](https://github.com/t128n/rel/pull/25))
+
+[Compare with 0.3.0](https://github.com/t128n/rel/compare/rel@0.3.0...rel@0.4.0)
+
 ## 0.3.0
 
 ### Features
