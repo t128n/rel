@@ -38,7 +38,7 @@ priv fn as_tagged(c: Checkout, r: Release) -> Release needs { std.sys.Fs, std.sy
     Release { package: p, version: r.version.clone(), tag: r.tag.clone(), items: [], latest: r.latest }
 }
 
-priv fn land(c: Checkout, releases: [Release], changed: Vec<str>, start: Shipment) -> str needs { std.sys.Process, std.sys.Stdio } fails { Fail } {
+priv fn land(c: Checkout, releases: [Release], changed: Vec<str>, start: Shipment) -> str needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let commit = if start is .Pending { .. } { commit(c.src, changed, "${title(releases)}\n\n$LOCAL")? } else { head_commit(c.src)? }
     match start {
         .Pending { branch, .. } => push(c.root, commit, tags(releases), Option.Some(branch.clone()))?,
