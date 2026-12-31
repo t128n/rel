@@ -62,7 +62,7 @@ priv fn ask_packages(repo: Repo, known: Vec<Package>) -> Vec<str> needs { std.sy
     out
 }
 
-pub fn add(given: str, word: Option<str>, named: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+pub fn add(given: str, word: Option<str>, upgrade: str, named: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
     let repo = open_repo(".")?
     let root = repo.root.clone()
     let config = load_config(root)?
@@ -106,9 +106,10 @@ pub fn add(given: str, word: Option<str>, named: Vec<str>) needs { std.sys.Env, 
         n += 1
     }
     let path = join(folder, name)
-    write(path, format_note(entries, text))?
+    write(path, format_note(entries, if upgrade == "" { text } else { "$text\n\nUpgrade: $upgrade" }))?
     staged.push(path)
     git_add(root, staged)?
     let about = entries.map(|e| e.package.clone())
-    say("noted a $kind for ${std.text.join(about, ", ")} in .rel/$name")
+    let what = if kind == "none" { "a change that users won't notice" } else { "a $kind" }
+    say("noted $what for ${std.text.join(about, ", ")} in .rel/$name")
 }

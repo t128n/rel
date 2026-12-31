@@ -7,6 +7,7 @@ priv const HELP: str = "rel: notes in, releases out
   rel add -                   take the text from standard input
   rel                         show what's pending; --json for scripts, --rev for another commit
   rel check                   for pull requests: find what would stop the next release
+  rel check origin/main       also find packages that changed without a note
   rel release                 prepare and ship everything pending
   rel release api             only this package
   rel release api@1.3.0       publish a tagged release again after a failure
@@ -15,6 +16,7 @@ priv const HELP: str = "rel: notes in, releases out
   rel pre beta                make beta releases of a package; `rel pre exit` goes back to stable
   rel ci                      for CI: ship what's merged, keep the release PR up to date
 
+  -u TEXT       with add: say how to upgrade, for a breaking change
   -p PACKAGE    with add and pre: a package folder or name; repeat it for several
   -y, --yes     with release: don't ask first
   --dry-run     with release: show the plan and stop
@@ -23,8 +25,8 @@ priv const HELP: str = "rel: notes in, releases out
 priv fn dispatch(c: Command) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Fail } {
     match c {
         .Status { json, revision } => status(json, revision)?,
-        .Add { text, word, packages } => add(text, word, packages)?,
-        .Check => check()?,
+        .Add { text, word, upgrade, packages } => add(text, word, upgrade, packages)?,
+        .Check { base } => check(base)?,
         .Prepare { packages } => prepare_here(packages)?,
         .Changelog { target } => show_changelog(target)?,
         .Pre { label, packages } => pre(label, packages)?,

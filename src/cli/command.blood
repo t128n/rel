@@ -7,8 +7,9 @@ pub const SAY_WHAT: str = "say what changed: rel add \"Fix the login\""
 pub enum Command {
     Status { json: bool, revision: Option<str> },
     /// Empty text means that rel asks for it, and `-` that it comes from standard input.
-    Add { text: str, word: Option<str>, packages: Vec<str> },
-    Check,
+    Add { text: str, word: Option<str>, upgrade: str, packages: Vec<str> },
+    /// With a base, also finds the packages that changed since then without a note.
+    Check { base: Option<str> },
     Prepare { packages: Vec<str> },
     Changelog { target: Option<str> },
     Pre { label: Option<str>, packages: Vec<str> },
@@ -22,6 +23,7 @@ priv struct Words {
     command: str = "",
     words: Vec<str> = [],
     word: Option<str> = .None,
+    upgrade: str = "",
     json: bool = false,
     revision: Option<str> = .None,
     packages: Vec<str> = [],
@@ -52,6 +54,11 @@ priv fn parse_words(argv: [str]) -> Words fails { Fail } {
             }
             a.word = Option.Some(word)
         }
+        else if w == "-u" || w == "--upgrade" {
+            if i == argv.len() || argv[i].trim() == "" { fail Fail { msg: "$w needs a text that says how to upgrade" } }
+            a.upgrade = argv[i].trim().clone()
+            i += 1
+        }
         else if w == "--json" { a.json = true }
         else if w == "--rev" {
             if i == argv.len() { fail Fail { msg: "--rev needs a commit, branch or tag" } }
@@ -67,7 +74,7 @@ priv fn parse_words(argv: [str]) -> Words fails { Fail } {
         }
         else { fail Fail { msg: "unknown option $w; see `rel --help`" } }
     }
-    if a.word.is_some() && a.command != "add" && a.command != "help" { fail Fail { msg: "-f, -b and -t only go with `rel add`" } }
+    if (a.word.is_some() || a.upgrade != "") && a.command != "add" && a.command != "help" { fail Fail { msg: "-f, -b, -t and -u only go with `rel add`" } }
     if (a.json || a.revision.is_some()) && a.command != "" && a.command != "help" { fail Fail { msg: "--json and --rev only go with `rel` itself" } }
     if !a.packages.is_empty() && a.command != "add" && a.command != "pre" && a.command != "help" { fail Fail { msg: "-p only goes with `rel add` and `rel pre`" } }
     if !(a.consent is .Ask) && a.command != "release" && a.command != "help" { fail Fail { msg: "--yes and --dry-run only go with `rel release`" } }
@@ -82,7 +89,7 @@ pub fn parse_command(argv: [str]) -> Command fails { Fail } {
             if a.words.len() > 1 { fail Fail { msg: "put the note in quotes: rel add \"${std.text.join(a.words, " ")}\"" } }
             let text = if a.words.is_empty() { "" } else { a.words[0].trim().clone() }
             if text == "" && !a.words.is_empty() { fail Fail { msg: SAY_WHAT } }
-            Command.Add { text, word: a.word.clone(), packages: a.packages.clone() }
+            Command.Add { text, word: a.word.clone(), upgrade: a.upgrade.clone(), packages: a.packages.clone() }
         },
         "pre" => {
             if a.words.len() != 1 { fail Fail { msg: "name the prerelease, as in `rel pre beta`, or go back to stable with `rel pre exit`" } }
@@ -96,9 +103,13 @@ pub fn parse_command(argv: [str]) -> Command fails { Fail } {
             if a.words.len() > 1 { fail Fail { msg: "name one package or release, as in `rel changelog api@1.3.0`" } }
             Command.Changelog { target: if a.words.is_empty() { Option.None } else { Option.Some(a.words[0].clone()) } }
         },
-        "ci" | "check" => {
-            if !a.words.is_empty() { fail Fail { msg: "`rel ${a.command}` takes no arguments" } }
-            if a.command == "ci" { Command.Ci } else { Command.Check }
+        "check" => {
+            if a.words.len() > 1 { fail Fail { msg: "name one branch or commit, as in `rel check origin/main`" } }
+            Command.Check { base: if a.words.is_empty() { Option.None } else { Option.Some(a.words[0].clone()) } }
+        },
+        "ci" => {
+            if !a.words.is_empty() { fail Fail { msg: "`rel ci` takes no arguments" } }
+            Command.Ci
         },
         "help" => Command.Help,
         "version" => Command.Version,

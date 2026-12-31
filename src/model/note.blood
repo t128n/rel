@@ -17,7 +17,7 @@ pub fn Kind.word(k: Kind) -> str {
 }
 
 pub fn Kind.parse(word: str) -> Option<Kind> {
-    if word == "fix" { .Some(.Fix) } else if word == "feature" { .Some(.Feature) } else if word == "breaking" { .Some(.Breaking) } else { .None }
+    if word == "fix" { .Some(.Fix) } else if word == "feature" { .Some(.Feature) } else if word == "breaking" { .Some(.Breaking) } else if word == "none" { .Some(.Quiet) } else { .None }
 }
 
 pub fn Kind.section(k: Kind) -> str {
@@ -40,6 +40,7 @@ pub fn entry_of(package: str, word: str, types: Vec<Custom>) -> Option<Entry> {
 pub fn type_names(types: Vec<Custom>) -> str {
     let names: Vec<str> = ["fix", "feature", "breaking"]
     for c in types { names.push(c.name.clone()) }
+    names.push("none")
     std.text.join(names, ", ")
 }
 
@@ -80,6 +81,9 @@ pub fn format_note(entries: [Entry], text: str) -> str {
     }
     "$out---\n\n$text\n"
 }
+
+/// Whether a line of the text says how to upgrade.
+pub fn has_upgrade(text: str) -> bool { text.lines().any(|line| (line.strip_prefix("Upgrade:") ?? "").trim() != "") }
 
 pub fn items_for(package: str, notes: [Note]) -> Vec<Item> {
     let out: Vec<Item> = []
