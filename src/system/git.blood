@@ -64,11 +64,17 @@ pub fn git_add(cwd: str, paths: [str]) needs { std.sys.Process } fails { Fail } 
     let _ = run(cwd, argv)?
 }
 
-pub fn commit(src: str, changed: [str], message: str) -> str needs { std.sys.Process } fails { Fail } {
+/// Who commits when git knows nobody: in GitHub Actions its bot, and elsewhere rel.
+priv fn fallback_identity() -> (str, str) needs { std.sys.Env } {
+    if (std.sys.Env.var("GITHUB_ACTIONS") ?? "") == "true" { ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com") } else { ("rel", "rel@localhost") }
+}
+
+pub fn commit(src: str, changed: [str], message: str) -> str needs { std.sys.Env, std.sys.Process } fails { Fail } {
     git_add(src, changed)?
     let argv: Vec<str> = ["git"]
     if (run(src, ["git", "var", "GIT_COMMITTER_IDENT"]) ?? "") == "" || (run(src, ["git", "var", "GIT_AUTHOR_IDENT"]) ?? "") == "" {
-        for a in ["-c", "user.name=rel", "-c", "user.email=rel@localhost"] { argv.push(a.clone()) }
+        let (name, email) = fallback_identity()
+        for a in ["-c", "user.name=$name", "-c", "user.email=$email"] { argv.push(a.clone()) }
     }
     for a in ["commit", "-m", message.clone()] { argv.push(a.clone()) }
     let _ = run(src, argv)?
