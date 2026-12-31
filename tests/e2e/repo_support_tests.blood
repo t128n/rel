@@ -167,9 +167,15 @@ pub fn Repo.git(r: Repo, line: str) -> str needs { std.sys.Process, std.test.Ass
     run(argv, r.work, r.env)?.trim().clone()
 }
 
+/// Commits everything.
+pub fn Repo.commit(r: Repo) needs { std.sys.Process, std.test.Asserts } fails { Fail } {
+    for line in ["add -A", "commit -qm work"] { let _ = r.git(line)? }
+}
+
 /// Commits everything and pushes it.
 pub fn Repo.push(r: Repo) needs { std.sys.Process, std.test.Asserts } fails { Fail } {
-    for line in ["add -A", "commit -qm work", "push -qu origin main"] { let _ = r.git(line)? }
+    r.commit()?
+    let _ = r.git("push -qu origin main")?
 }
 
 priv fn Repo.start(r: Repo, line: str, with: With) -> Done needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.test.Asserts } fails { Fail } {

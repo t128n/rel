@@ -22,5 +22,54 @@ pub fn find_problems(base: str) -> Scan needs { std.sys.Env, std.sys.Fs, std.sys
     for name in recipes {
         try { if parse_recipe(name)? is .Local(_) { let _ = recipe_path(base, "", name)? } } catch { Fail { msg } => found.problems.push(msg) }
     }
+    for n in w.notes {
+        if n.entries.any(|e| e.kind is .Breaking) && !has_upgrade(n.text) { found.problems.push("${n.file} is breaking, but doesn't say how to upgrade; add a line like `Upgrade: Use --every instead`") }
+    }
     found
+}
+
+/// The packages whose release was prepared since `fork`. Their notes are gone, because they are in the changelog now.
+priv fn prepared_since(w: Workspace, fork: str) -> Vec<Package> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let out: Vec<Package> = []
+    for p in w.packages {
+        if prepared_version(read_changelog(w.base, p.dir)?) != p.version { continue }
+        let before = run(w.base, ["git", "show", "$fork:${at("", p.dir, "CHANGELOG.md")}"]) ?? ""
+        if prepared_version(before) != p.version { out.push(p.clone()) }
+    }
+    out
+}
+
+/// The package in the nearest folder above a file.
+priv fn owner(packages: [Package], file: str) -> Option<Package> {
+    let best: Option<Package> = .None
+    for p in packages {
+        if p.dir != "" && !file.starts_with("${p.dir}/") { continue }
+        if best is .Some(b) { if b.dir.len() > p.dir.len() { continue } }
+        best = .Some(p.clone())
+    }
+    best
+}
+
+/// A problem for each package that changed since the branch left `base` and that no new or edited note names.
+pub fn find_unnoted(w: Workspace, base: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let since = commit_of(w.base, base)?
+    if run(w.base, ["git", "status", "--porcelain", "--", ".rel"])? != "" { fail Fail { msg: "commit your changes to .rel/ first" } }
+    let fork = try { run(w.base, ["git", "merge-base", since, "HEAD"])? } catch { _ => fail Fail { msg: "this clone has no common commit with $base; fetch the full history, for example with `fetch-depth: 0`" } }
+    let files = std.text.split(run(w.base, ["git", "diff", "--name-only", "--no-renames", "-z", fork.clone(), "HEAD"])?, "\0")
+    let seen: Set<str> = Set.new()
+    for n in w.notes { if files.contains(n.file) { for e in n.entries { seen.insert(e.package.clone()) } } }
+    let expected: Set<str> = Set.new()
+    for p in prepared_since(w, fork)? {
+        // Nobody can tell what these commands changed.
+        if !p.prepare.is_empty() { return [] }
+        expected.insert(at("", p.dir, "CHANGELOG.md"))
+        for f in p.version_files { expected.insert(normalize(at("", p.dir, (f.rsplit_once("#") ?? std.text.Pair { before: f.clone(), after: "" }).before))) }
+    }
+    let out: Vec<str> = []
+    for f in files {
+        if f == "" || f.starts_with(".rel/") || leaf(f) == ".rel.yml" || expected.contains(f) { continue }
+        let .Some(p) = owner(w.packages, f) else { continue }
+        if seen.insert(p.name.clone()) { out.push("${p.name} changed, but has no new note; add one with `rel add -p ${p.name}`, and with `-t none` if users won't notice the change") }
+    }
+    out
 }

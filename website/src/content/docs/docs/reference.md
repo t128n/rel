@@ -12,6 +12,7 @@ description: Every command, option, file and setting of rel.
 | `rel add` | Asks for the type of change and the text |
 | `rel add -` | Takes the text from standard input. It can have several lines |
 | `rel check` | Finds problems that would stop the next release. Changes nothing and needs no network |
+| `rel check BASE` | Also finds packages that [changed without a note](#packages-without-a-note) since the branch or commit `BASE` |
 | `rel prepare [PACKAGE...]` | Updates versions and changelogs in the working folder, and nothing else |
 | `rel release` | Releases everything that is pending |
 | `rel release PACKAGE...` | Releases only these packages |
@@ -30,6 +31,7 @@ description: Every command, option, file and setting of rel.
 | `-f` | `add` | Marks the note as a feature |
 | `-b` | `add` | Marks the note as a breaking change |
 | `-t TYPE`, `--type TYPE` | `add` | Marks the note as another [type of change](#types-of-changes) |
+| `-u TEXT`, `--upgrade TEXT` | `add` | Adds a paragraph that says [how to upgrade](notes.md#say-how-to-upgrade) |
 | `-p PACKAGE` | `add`, `pre` | Names a package or its folder. Repeat it for several packages |
 | `-y`, `--yes` | `release` | Releases without a prompt. Required when there is no terminal |
 | `--dry-run` | `release` | Shows the plan and stops |
@@ -37,6 +39,14 @@ description: Every command, option, file and setting of rel.
 | `--rev REV` | `rel` | Reads a commit, branch or tag instead of the working folder |
 
 A note without `-f`, `-b` or `-t` is a fix.
+
+### Packages without a note
+
+`rel check BASE` compares the last commit with the point where it branched off from `BASE`:
+
+- A file belongs to the package in the nearest folder above it. `.rel.yml` and the files in `.rel/` don't count.
+- A package needs a note that was added or edited since then. The type `none` is enough.
+- The versions and changelogs that `rel` changes for a release don't count, so the release pull request passes. If a package in it has `prepare` commands, `rel` can't tell what they changed, and doesn't look for missing notes at all.
 
 ### JSON
 
@@ -58,7 +68,7 @@ The largest change among the pending notes decides the next version.
 
 ## Types of changes
 
-`fix`, `feature` and `breaking` are built in. Add your own in `.rel/config.yml`:
+`fix`, `feature`, `breaking` and `none` are built in. `none` is for [changes that nobody notices](notes.md#changes-that-nobody-notices). Add your own in `.rel/config.yml`:
 
 ```yaml
 types:
@@ -139,4 +149,4 @@ The second form is a [package URL](https://packageurl.org) of the type `git`. `H
 
 ## Note files
 
-A note is a Markdown file in `.rel/`. Its header names each package and the kind of change: `fix`, `feature`, `breaking`, or [your own](#types-of-changes). [Write notes](notes.md) shows an example.
+A note is a Markdown file in `.rel/`. Its header names each package and the kind of change: `fix`, `feature`, `breaking`, `none`, or [your own](#types-of-changes). [Write notes](notes.md) shows an example.

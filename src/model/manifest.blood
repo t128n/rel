@@ -91,7 +91,7 @@ priv fn custom_type(where: str, doc: yaml.Doc, name: str, id: yaml.NodeId) -> Cu
     if !(doc.kind(id) is .Map) { fail Fail { msg: "$here needs a `bump` and, to show it in the changelog, a `section`" } }
     check_keys(here, doc, id, ["bump", "section"])?
     let word = yaml_text(here, doc, id, "bump")? ?? "none"
-    let kind = if word == "none" { Kind.Quiet } else { Kind.parse(word) ?? { fail Fail { msg: "`bump` of $here should be breaking, feature, fix or none" } } }
+    let kind = Kind.parse(word) ?? { fail Fail { msg: "`bump` of $here should be breaking, feature, fix or none" } }
     let section = (yaml_text(here, doc, id, "section")? ?? "").trim().clone()
     if section.contains("\n") { fail Fail { msg: "`section` of $here takes one line" } }
     Custom { name: name.clone(), kind, section }

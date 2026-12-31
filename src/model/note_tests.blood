@@ -24,3 +24,14 @@ test "an unclear note is refused" {
     }
     assert refused == 5
 }
+
+test "a note can say that nobody notices" {
+    let notes = [parse_note("n.md", "---\napi: none\nweb: fix\n---\n\nx\n", [])?]
+    assert next_version("1.0.0", items_for("api", notes), .None)?.is_none() && changelog_text(items_for("api", notes)) == ""
+    assert next_version("1.0.0", items_for("web", notes), .None)? == Option.Some("1.0.1")
+}
+
+test "an upgrade line needs a text" {
+    assert has_upgrade("Remove x\n\nUpgrade: Use y")
+    for text in ["Remove x", "Upgrade:", "Remove x\n\nUpgrade: ", "To Upgrade: use y"] { assert !has_upgrade(text) }
+}

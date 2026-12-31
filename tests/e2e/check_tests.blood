@@ -106,3 +106,82 @@ test "the binaries are built only for an untagged version" {
         assert run(["sh", due.clone()], r.work, r.env)? == "false\n"
     }
 }
+
+test "a package that changed needs a new note" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.write("tools/x", "x")?
+        r.rel("add -p api 'Fix login'")?
+        r.push()?
+        r.git("switch -qc topic")?
+        r.write("tools/x", "y")?
+        r.write("api/.rel.yml", "${r.read("api/.rel.yml")?}prerelease: beta\n")?
+        r.commit()?
+        has(r.rel("check origin/main")?, "no problems")
+        r.write("api/a b", "x")?
+        r.write("web/ü", "x")?
+        r.commit()?
+        has(r.rel("check")?, "no problems")
+        let said = r.refused("check origin/main", cwd: "web")?
+        has(said, "api changed, but has no new note")
+        has(said, "web changed, but has no new note")
+        has(said, "found 2 problems")
+        r.rel("add -p web -t none 'Move a file'")?
+        has(r.refused("check origin/main")?, "commit your changes to .rel/ first")
+        r.write(".rel/api-fix-login.md", "---\napi: fix\n---\n\nFix login and logout\n")?
+        r.commit()?
+        has(r.rel("check origin/main")?, "no problems")
+        has(r.rel("")?, "web  1.0.0\n")
+        has(r.refused("check nope")?, "no commit, branch or tag called nope")
+    }
+}
+
+test "a file belongs to the nearest package" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.write(".rel.yml", "name: root\nversion: 1.0.0\n")?
+        r.push()?
+        r.git("switch -qc topic")?
+        r.write("api/x", "x")?
+        r.commit()?
+        assert !r.refused("check origin/main")?.contains("root changed")
+        r.write("apiary", "x")?
+        r.commit()?
+        has(r.refused("check origin/main")?, "root changed")
+    }
+}
+
+test "the release pull request needs no notes" {
+    provide { std.sys.Host } {
+        for prepare in ["", "prepare: echo x > ../generated\n"] {
+            let r = Repo.new(config: official(), package: "")?
+            r.write(".rel.yml", "name: root\nversion: 1.0.0\n")?
+            r.write("lock.json", "{\n  \"api\": \"1.0.0\"\n}\n")?
+            r.write("generated", "")?
+            r.write("api/.rel.yml", "version: 1.0.0\nversion-files: [package.json, ../lock.json#api]\n$prepare")?
+            r.rel("add -p api 'Fix login'")?
+            r.push()?
+            r.rel("ci")?
+            r.git("fetch -q")?
+            r.git("switch -q --detach origin/rel/release")?
+            has(r.read("lock.json")?, "1.0.1")
+            has(r.rel("check origin/main")?, "no problems")
+            if prepare != "" { continue }
+            r.write("api/more", "x")?
+            r.commit()?
+            has(r.refused("check origin/main")?, "api changed")
+        }
+    }
+}
+
+test "a breaking note says how to upgrade" {
+    provide { std.sys.Host } {
+        let r = Repo.new(config: official())?
+        r.rel("add -p api -b 'Remove x'")?
+        has(r.refused("check")?, ".rel/api-remove-x.md is breaking, but doesn't say how to upgrade")
+        r.rel("add -p web -b 'Remove y' -u 'Use z'")?
+        assert r.read(".rel/web-remove-y.md")? == "---\nweb: breaking\n---\n\nRemove y\n\nUpgrade: Use z\n"
+        r.remove(".rel/api-remove-x.md")?
+        has(r.rel("check")?, "no problems")
+    }
+}

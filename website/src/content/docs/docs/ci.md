@@ -67,7 +67,7 @@ pr-mode: separate
 
 ## Check pull requests
 
-`rel check` finds mistakes before you merge them: notes and settings that `rel` can't read, version files that don't contain the current version, and missing recipes in `.rel/recipes`. It needs no token:
+`rel check` finds mistakes before you merge them: notes and settings that `rel` can't read, version files that don't contain the current version, missing recipes in `.rel/recipes`, and breaking notes that don't say [how to upgrade](notes.md#say-how-to-upgrade). It needs no token:
 
 ```yaml
 name: check
@@ -88,6 +88,24 @@ jobs:
 ```
 
 It doesn't fetch recipes from other repositories or look at existing tags. `rel ci` and `rel release` do that.
+
+### Require notes
+
+A change without a note is missing from the changelog. To find it in the pull request, give `rel check` the branch to compare with, and fetch the full history:
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          gh release download --repo t128n/rel --pattern rel-linux-x86_64 --output rel
+          chmod +x rel
+          ./rel check "origin/$GITHUB_BASE_REF"
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+The check then fails if a [package changed without a note](reference.md#packages-without-a-note). For a change that users won't notice, add one with `rel add -t none "Rename a test"`.
 
 ## Good to know
 

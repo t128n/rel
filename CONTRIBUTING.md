@@ -31,6 +31,7 @@ On Windows, run these commands in Git Bash and build `./rel.exe`.
 | `src/model` | Versions, notes, changelogs, and settings |
 | `src/release` | The release steps |
 | `recipes` | The official recipes, which other repositories use by package URL |
+| `skills` | The agent skill for writing notes |
 | `tools` | The scripts that the `release` workflow uses |
 | `src/system` | Everything that reads files or runs programs |
 | `src/web` | What the demo on the website runs as WebAssembly |
@@ -75,6 +76,7 @@ Add a note to every change that users notice, and commit it with the change:
 
 ```sh
 ./rel add "Fix the login"
+./rel check origin/main
 ```
 
 ## Release rel

@@ -29,6 +29,9 @@ The message says "tagged but not fully published".
 | `main and origin/main differ; push or pull first` | Push or pull until both are on the same commit |
 | `... would be older than ...` | Pick a prerelease name that sorts later, such as `rc` after `beta`, or run `rel pre exit` |
 | `nothing to release; add a note with rel add` | Add a note, then commit and push it |
+| `... changed, but has no new note ...` | Add a note as the message says, and commit it |
+| `... is breaking, but doesn't say how to upgrade ...` | Add an [`Upgrade:` line](notes.md#say-how-to-upgrade) to the note |
+| `this clone has no common commit with ...` | Set `fetch-depth: 0` in the checkout step, or run `git fetch --unshallow` |
 | `this folder isn't in a package; name one with -p` | Change to a package folder, or add `-p PACKAGE` |
 | `add --yes to release without a prompt` | Add `--yes`. There is no terminal to ask on |
 | `... has no version 1.2.0 to update` | Make the file match `version` in `.rel.yml`, mark the line with `rel-version`, or [name the key](setup.md#keep-other-files-on-the-same-version) |
